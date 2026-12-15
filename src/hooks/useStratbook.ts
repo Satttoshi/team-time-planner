@@ -96,7 +96,6 @@ export function useStratbook() {
   const [busyCount, setBusyCount] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [editingStratId, setEditingStratId] = useState<number | null>(null);
 
   const bookRef = useRef<Stratbook | null>(null);
   const epochRef = useRef(0);
@@ -284,7 +283,6 @@ export function useStratbook() {
           strats: [...current.strats, created],
         })
       );
-      if (strat) setEditingStratId(strat.id);
       return strat;
     },
     [mutate]
@@ -455,8 +453,6 @@ export function useStratbook() {
     pendingKeys,
     isSaving: busyCount > 0 || pendingKeys.size > 0,
     flush,
-    editingStratId,
-    setEditingStratId,
     setStratField,
     setRowField,
     addStrat,

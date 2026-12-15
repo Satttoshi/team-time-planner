@@ -436,7 +436,7 @@ describe('useStratbook: failed saves', () => {
 });
 
 describe('useStratbook: strats', () => {
-  it('creates a strat with the roster as template rows and opens it for editing', async () => {
+  it('creates a strat with the roster as template rows and appends it', async () => {
     const hook = await setup();
     const created = makeStrat({ id: 99, mapId: 1, side: 'CT', name: 'New' });
     actions.createStrat.mockResolvedValue(created);
@@ -457,10 +457,9 @@ describe('useStratbook: strats', () => {
     );
     expect(returned).toEqual(created);
     expect(stratIds(hook)).toEqual([10, 12, 11, 20, 99]);
-    expect(hook.result.current.editingStratId).toBe(99);
   });
 
-  it('does not enter edit mode when creating a strat fails', async () => {
+  it('reports the failure and adds nothing when creating a strat fails', async () => {
     const hook = await setup();
     actions.createStrat.mockRejectedValue(new Error('boom'));
 
@@ -470,7 +469,6 @@ describe('useStratbook: strats', () => {
     });
 
     expect(returned).toBeUndefined();
-    expect(hook.result.current.editingStratId).toBeNull();
     expect(hook.result.current.saveError).not.toBeNull();
     expect(stratIds(hook)).toEqual([10, 12, 11, 20]);
   });

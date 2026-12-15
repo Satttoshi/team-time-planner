@@ -27,13 +27,13 @@ const strat = makeStrat({
 
 const png = (name: string) => new File(['x'], name, { type: 'image/png' });
 
-function setup(editing = false) {
+function setup() {
   const addPicture = vi.fn<StratbookContextValue['addPicture']>(
     async (_stratId, title) => ({ id: 99, title })
   );
   const context = buildStratbookContext({ addPicture });
   provider.useStratbookContext.mockReturnValue(context);
-  const view = render(<PictureGallery strat={strat} editing={editing} />);
+  const view = render(<PictureGallery strat={strat} />);
   const input = view.container.querySelector('input[type="file"]');
   if (!(input instanceof HTMLInputElement)) {
     throw new Error('file input not found');
@@ -195,14 +195,8 @@ describe('PictureGallery', () => {
     });
   });
 
-  it('offers deleting pictures only while editing', async () => {
-    const first = setup(false);
-    expect(
-      screen.queryByRole('button', { name: /^Delete picture/ })
-    ).not.toBeInTheDocument();
-    first.unmount();
-
-    const { context } = setup(true);
+  it('deletes a picture from its own delete button', async () => {
+    const { context } = setup();
     await userEvent.click(
       screen.getByRole('button', { name: 'Delete picture: Spawns' })
     );

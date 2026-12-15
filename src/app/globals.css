@@ -46,7 +46,8 @@
   --color-side-ct: #85cee4;
   --color-side-ink: #0d2653;
   /* Stratbook: "that's me" row highlight and note cards */
-  --color-highlight: #16324a;
+  --color-highlight-t: #3d2c0e; /* my row on a T strat (amber tint) */
+  --color-highlight-ct: #16324a; /* my row on a CT strat (blue tint) */
   --color-note: #fcd34d;
   --color-note-bg: #2b2410;
   /* Stratbook: who-markers (stored as keys in strat_rows.color) */
@@ -97,7 +98,8 @@
     --color-side-t: #f2b964;
     --color-side-ct: #85cee4;
     --color-side-ink: #0d2653;
-    --color-highlight: #dff1f8;
+    --color-highlight-t: #fdebc8;
+    --color-highlight-ct: #dff1f8;
     --color-note: #92400e;
     --color-note-bg: #fef3c7;
     --color-marker-gray: #8a94a6;

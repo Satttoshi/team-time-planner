@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import {
@@ -21,30 +21,15 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-// The gallery and the editor have their own tests; here they are probes that
-// expose the props the detail screen hands them.
+// The gallery and the rows sheet have their own tests; here they are probes.
 vi.mock('./PictureGallery', () => ({
-  PictureGallery: ({ editing }: { editing: boolean }) => (
-    <div data-testid="gallery">{editing ? 'editing' : 'viewing'}</div>
+  PictureGallery: ({ strat }: { strat: { id: number } }) => (
+    <div data-testid="gallery">{strat.id}</div>
   ),
 }));
-vi.mock('./StratEditor', () => ({
-  StratEditor: ({
-    canMoveUp,
-    canMoveDown,
-    onDone,
-    onDeleted,
-  }: {
-    canMoveUp: boolean;
-    canMoveDown: boolean;
-    onDone: () => void;
-    onDeleted: () => void;
-  }) => (
-    <div data-testid="editor">
-      {`up:${canMoveUp} down:${canMoveDown}`}
-      <button onClick={onDone}>probe done</button>
-      <button onClick={onDeleted}>probe deleted</button>
-    </div>
+vi.mock('./StratRows', () => ({
+  StratRows: ({ strat }: { strat: { id: number } }) => (
+    <div data-testid="rows">{strat.id}</div>
   ),
 }));
 
@@ -57,27 +42,18 @@ const tSecond = makeStrat({
   mapId: 1,
   side: 'T',
   name: 'Bravo',
-  note: 'Bad spawns: open windows',
+  note: 'Bad spawns: watch https://example.com/vod now',
   rows: [
-    makeStratRow({
-      id: 100,
-      stratId: 11,
-      who: 'Yush',
-      position: 'Silo',
-      job: 'Smoke outside',
-    }),
-    makeStratRow({
-      id: 101,
-      stratId: 11,
-      kind: 'spawn',
-      who: '1st spawn',
-      position: '',
-      job: '',
-    }),
+    makeStratRow({ id: 100, stratId: 11, who: 'Yush' }),
+    makeStratRow({ id: 101, stratId: 11, kind: 'spawn', who: '1st spawn' }),
   ],
 });
+const tThird = makeStrat({ id: 13, mapId: 1, side: 'T', name: 'Delta' });
 const ctOnly = makeStrat({ id: 12, mapId: 1, side: 'CT', name: 'Charlie' });
-const book = makeStratbook({ maps: [map], strats: [tFirst, tSecond, ctOnly] });
+const book = makeStratbook({
+  maps: [map],
+  strats: [tFirst, tSecond, tThird, ctOnly],
+});
 
 function setup(
   stratId: number,
@@ -87,6 +63,15 @@ function setup(
   provider.useStratbookContext.mockReturnValue(context);
   render(<StratDetail slug="nuke" stratId={stratId} />);
   return context;
+}
+
+/** Radix opens menus on keyboard activation; jsdom lacks its pointer events. */
+async function openStratMenu() {
+  const user = userEvent.setup();
+  screen.getByRole('button', { name: 'Strat options' }).focus();
+  await user.keyboard('{Enter}');
+  await screen.findByRole('menu');
+  return user;
 }
 
 beforeEach(() => {
@@ -137,55 +122,21 @@ describe('StratDetail', () => {
     expect(screen.getByText('This strat is gone')).toBeInTheDocument();
   });
 
-  it('shows side, position in the side list, name, type and note', () => {
+  it('shows side, position in the side list, type, rows and pictures', () => {
     setup(11);
 
     expect(screen.getByText('T side')).toBeInTheDocument();
     expect(screen.getByText('Nuke · strat 2')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Bravo' })).toBeInTheDocument();
     expect(screen.getByText('Mixed')).toBeInTheDocument();
-    expect(screen.getByText('Bad spawns: open windows')).toBeInTheDocument();
-    expect(screen.getByTestId('gallery')).toHaveTextContent('viewing');
+    expect(screen.getByTestId('rows')).toHaveTextContent('11');
+    expect(screen.getByTestId('gallery')).toHaveTextContent('11');
   });
 
-  it('lists every row both as a table and as stacked phone rows', () => {
+  it('has no edit mode: there is no Edit button to press first', () => {
     setup(11);
 
-    const table = screen.getByRole('table');
-    const rows = within(table).getAllByRole('row');
-    expect(rows).toHaveLength(3); // header + 2
-    expect(within(rows[1]).getByText('Yush')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('Silo')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('Smoke outside')).toBeInTheDocument();
-    // empty cells show a dash in the table, and spawn rows are announced
-    expect(within(rows[2]).getAllByText('–')).toHaveLength(2);
-    expect(within(rows[2]).getByText('By spawn:')).toBeInTheDocument();
-
-    const stacked = screen.getAllByRole('list')[0];
-    expect(within(stacked).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(stacked).getByText('Smoke outside')).toBeInTheDocument();
-  });
-
-  it('marks the row of the selected player as "You"', () => {
-    setup(11, { me: 'yush' });
-
-    const table = screen.getByRole('table');
-    expect(within(table).getByText('You')).toBeInTheDocument();
-    expect(within(table).getByText('You:')).toBeInTheDocument();
-  });
-
-  it('marks no row when nobody is selected', () => {
-    setup(11);
-    expect(screen.queryByText('You')).not.toBeInTheDocument();
-  });
-
-  it('invites to edit when the strat has no rows', () => {
-    setup(10);
-
-    expect(
-      screen.getByText('No rows yet. Press Edit to add who does what.')
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
   });
 
   it('links previous and next in overview order (top side first)', () => {
@@ -194,19 +145,19 @@ describe('StratDetail', () => {
     expect(
       screen.getByRole('link', { name: 'Previous: Alpha' })
     ).toHaveAttribute('href', '/stratbook/nuke/10');
-    expect(screen.getByRole('link', { name: 'Next: Charlie' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Next: Delta' })).toHaveAttribute(
       'href',
-      '/stratbook/nuke/12'
+      '/stratbook/nuke/13'
     );
   });
 
   it('wraps around and follows the side that is on top', () => {
-    // CT on top: Charlie, Alpha, Bravo
+    // CT on top: Charlie, Alpha, Bravo, Delta
     setup(12, { topSide: 'CT' });
 
     expect(
-      screen.getByRole('link', { name: 'Previous: Bravo' })
-    ).toHaveAttribute('href', '/stratbook/nuke/11');
+      screen.getByRole('link', { name: 'Previous: Delta' })
+    ).toHaveAttribute('href', '/stratbook/nuke/13');
     expect(screen.getByRole('link', { name: 'Next: Alpha' })).toHaveAttribute(
       'href',
       '/stratbook/nuke/10'
@@ -224,43 +175,265 @@ describe('StratDetail', () => {
     expect(screen.queryByRole('link', { name: /Previous/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /Next/ })).toBeNull();
   });
+});
 
-  it('enters edit mode for this strat when Edit is pressed', async () => {
+describe('StratDetail name', () => {
+  it('is a heading you can type into directly', () => {
     const context = setup(11);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const name = screen.getByRole('textbox', { name: 'Strat name' });
+    expect(name).toHaveValue('Bravo');
+    expect(screen.getByRole('heading', { level: 2 })).toContainElement(name);
 
-    expect(context.setEditingStratId).toHaveBeenCalledWith(11);
-    expect(screen.queryByTestId('editor')).not.toBeInTheDocument();
-  });
-
-  it('shows the editor instead of the read view while editing this strat', () => {
-    setup(11, { editingStratId: 11 });
-
-    // Bravo is the last of two T strats: it can move up but not down
-    expect(screen.getByTestId('editor')).toHaveTextContent(
-      'up:true down:false'
+    fireEvent.change(name, { target: { value: 'Bravo fast' } });
+    expect(context.setStratField).toHaveBeenCalledWith(
+      11,
+      'name',
+      'Bravo fast'
     );
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
-    expect(screen.getByTestId('gallery')).toHaveTextContent('editing');
   });
 
-  it('stays in read mode while a different strat is being edited', () => {
-    setup(11, { editingStratId: 10 });
-    expect(screen.queryByTestId('editor')).not.toBeInTheDocument();
+  it('saves when the name is left, and Enter leaves it', async () => {
+    const context = setup(11);
+    const user = userEvent.setup();
+
+    const name = screen.getByRole('textbox', { name: 'Strat name' });
+    await user.click(name);
+    expect(context.flush).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}');
+
+    expect(name).not.toHaveFocus();
+    expect(context.flush).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves edit mode on Done, and returns to the overview after a delete', async () => {
-    const context = setup(11, { editingStratId: 11 });
+  it('keeps typing in the name on other keys', async () => {
+    setup(11);
+    const user = userEvent.setup();
 
-    await userEvent.click(screen.getByRole('button', { name: 'probe done' }));
-    expect(context.setEditingStratId).toHaveBeenCalledWith(null);
+    const name = screen.getByRole('textbox', { name: 'Strat name' });
+    await user.click(name);
+    await user.keyboard('x');
+
+    expect(name).toHaveFocus();
+  });
+});
+
+describe('StratDetail note', () => {
+  it('offers to add a note when there is none, and opens a text box for it', async () => {
+    const context = setup(10);
+
+    expect(screen.queryByRole('textbox', { name: 'Note' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: '+ Add a note' }));
+
+    const note = screen.getByRole('textbox', { name: 'Note' });
+    expect(note).toHaveFocus();
+    fireEvent.change(note, { target: { value: 'Bad spawns' } });
+    expect(context.setStratField).toHaveBeenCalledWith(
+      10,
+      'note',
+      'Bad spawns'
+    );
+  });
+
+  it('shows an existing note as a card with real links', () => {
+    setup(11);
+
+    expect(screen.getByRole('button', { name: 'Edit note' })).toBeVisible();
+    expect(screen.getByRole('link', { name: /example\.com/ })).toHaveAttribute(
+      'href',
+      'https://example.com/vod'
+    );
+    expect(screen.queryByRole('textbox', { name: 'Note' })).toBeNull();
+  });
+
+  it('turns the note into a text box when it is clicked', async () => {
+    setup(11);
+
+    await userEvent.click(screen.getByText(/Bad spawns: watch/));
+
+    const note = screen.getByRole('textbox', { name: 'Note' });
+    expect(note).toHaveValue('Bad spawns: watch https://example.com/vod now');
+    expect(note).toHaveFocus();
+  });
+
+  it('follows a link inside the note instead of starting to edit', () => {
+    setup(11);
+
+    // fireEvent: a real click would make jsdom try to navigate
+    fireEvent.click(screen.getByRole('link', { name: /example\.com/ }));
+
+    expect(screen.queryByRole('textbox', { name: 'Note' })).toBeNull();
+  });
+
+  it('starts editing the note from the keyboard with Enter or Space', async () => {
+    setup(11);
+    const user = userEvent.setup();
+
+    screen.getByRole('button', { name: 'Edit note' }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('textbox', { name: 'Note' })).toBeInTheDocument();
+
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Note' }));
+    screen.getByRole('button', { name: 'Edit note' }).focus();
+    await user.keyboard(' ');
+    expect(screen.getByRole('textbox', { name: 'Note' })).toBeInTheDocument();
+  });
+
+  it('ignores other keys on the note card, and keys pressed on its link', async () => {
+    setup(11);
+    const user = userEvent.setup();
+
+    screen.getByRole('button', { name: 'Edit note' }).focus();
+    await user.keyboard('a');
+    expect(screen.queryByRole('textbox', { name: 'Note' })).toBeNull();
+
+    fireEvent.keyDown(screen.getByRole('link', { name: /example\.com/ }), {
+      key: 'Enter',
+    });
+    expect(screen.queryByRole('textbox', { name: 'Note' })).toBeNull();
+  });
+
+  it('saves and returns to the card when the note is left', async () => {
+    const context = setup(11);
+
+    await userEvent.click(screen.getByText(/Bad spawns: watch/));
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Note' }));
+
+    expect(context.flush).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('textbox', { name: 'Note' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Edit note' })).toBeVisible();
+  });
+
+  it('leaves the note on Escape, but not on other keys', async () => {
+    const context = setup(11);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByText(/Bad spawns: watch/));
+    await user.keyboard('!');
+    expect(screen.getByRole('textbox', { name: 'Note' })).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('textbox', { name: 'Note' })).toBeNull();
+    expect(context.flush).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('StratDetail strat options', () => {
+  it('switches the strat to the other side', async () => {
+    const context = setup(11);
+
+    const user = await openStratMenu();
+    await user.click(
+      screen.getByRole('menuitem', { name: /Switch to CT side/ })
+    );
+
+    await waitFor(() => {
+      expect(context.setStratField).toHaveBeenCalledWith(11, 'side', 'CT');
+    });
+  });
+
+  it('offers the T side for a CT strat', async () => {
+    const context = setup(12);
+
+    const user = await openStratMenu();
+    await user.click(
+      screen.getByRole('menuitem', { name: /Switch to T side/ })
+    );
+
+    await waitFor(() => {
+      expect(context.setStratField).toHaveBeenCalledWith(12, 'side', 'T');
+    });
+  });
+
+  it('moves the strat earlier and later within its side', async () => {
+    const context = setup(11);
+
+    let user = await openStratMenu();
+    await user.click(screen.getByRole('menuitem', { name: /Move earlier/ }));
+    await waitFor(() => {
+      expect(context.moveStrat).toHaveBeenCalledWith(11, -1);
+    });
+
+    user = await openStratMenu();
+    await user.click(screen.getByRole('menuitem', { name: /Move later/ }));
+    await waitFor(() => {
+      expect(context.moveStrat).toHaveBeenCalledWith(11, 1);
+    });
+  });
+
+  it('cannot move the first strat of a side earlier', async () => {
+    setup(10);
+
+    await openStratMenu();
+
+    expect(
+      screen.getByRole('menuitem', { name: /Move earlier/ })
+    ).toHaveAttribute('aria-disabled', 'true');
+    expect(
+      screen.getByRole('menuitem', { name: /Move later/ })
+    ).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('cannot move the last strat of a side later', async () => {
+    setup(13);
+
+    await openStratMenu();
+
+    expect(
+      screen.getByRole('menuitem', { name: /Move later/ })
+    ).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('deletes only after a second, explicit confirmation', async () => {
+    const context = setup(11);
+
+    const user = await openStratMenu();
+    await user.click(screen.getByRole('menuitem', { name: /Delete strat/ }));
+
+    const confirm = await screen.findByRole('alertdialog', {
+      name: 'Delete strat',
+    });
+    expect(confirm).toHaveTextContent('Delete Bravo for everyone?');
+    expect(context.removeStrat).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /Yes, delete/ }));
+
+    expect(context.removeStrat).toHaveBeenCalledWith(11);
+    await waitFor(() => {
+      expect(router.replace).toHaveBeenCalledWith('/stratbook/nuke');
+    });
+  });
+
+  it('can back out of deleting', async () => {
+    const context = setup(11);
+
+    const user = await openStratMenu();
+    await user.click(screen.getByRole('menuitem', { name: /Delete strat/ }));
+    await screen.findByRole('alertdialog');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(context.removeStrat).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
+  });
 
-    await userEvent.click(
-      screen.getByRole('button', { name: 'probe deleted' })
+  it('names an unnamed strat generically in the confirmation', async () => {
+    provider.useStratbookContext.mockReturnValue(
+      buildStratbookContext({
+        book: makeStratbook({
+          maps: [map],
+          strats: [makeStrat({ id: 30, mapId: 1, side: 'T', name: '' })],
+        }),
+      })
     );
-    expect(router.replace).toHaveBeenCalledWith('/stratbook/nuke');
+    render(<StratDetail slug="nuke" stratId={30} />);
+
+    const user = await openStratMenu();
+    await user.click(screen.getByRole('menuitem', { name: /Delete strat/ }));
+
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+      'Delete this strat for everyone?'
+    );
   });
 });

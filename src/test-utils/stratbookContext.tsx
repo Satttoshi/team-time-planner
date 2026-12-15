@@ -21,8 +21,6 @@ export function makeStratbookContext(
     pendingKeys: new Set<string>(),
     isSaving: false,
     flush: vi.fn(async () => {}),
-    editingStratId: null,
-    setEditingStratId: vi.fn(),
     setStratField: vi.fn(),
     setRowField: vi.fn(),
     addStrat: vi.fn(async () => undefined),

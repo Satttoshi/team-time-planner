@@ -1,16 +1,176 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { clsx } from 'clsx';
-import { ChevronLeftIcon, Pencil1Icon } from '@radix-ui/react-icons';
-import { getStratType, isMyRow, stratsFor } from '@/lib/stratbook';
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronLeftIcon,
+  DotsHorizontalIcon,
+  TrashIcon,
+  UpdateIcon,
+} from '@radix-ui/react-icons';
+import { getStratType, stratsFor, type StratWithRows } from '@/lib/stratbook';
 import { useStratbookContext } from './StratbookProvider';
 import { MapNotFound } from './MapOverview';
 import { NoteCard } from './NoteCard';
 import { PictureGallery } from './PictureGallery';
-import { StratEditor } from './StratEditor';
-import { buttonClass, Marker, SideBadge, TypeBadge } from './ui';
+import { StratRows } from './StratRows';
+import {
+  buttonClass,
+  cellClass,
+  Marker,
+  pendingRing,
+  SideBadge,
+  TypeBadge,
+} from './ui';
+
+const menuItem =
+  'data-[highlighted]:bg-surface flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40';
+
+/**
+ * The note reads as a card (with clickable links) and turns into a text box
+ * when clicked; an empty note is a quiet "Add a note" line.
+ */
+function NoteField({ strat }: { strat: StratWithRows }) {
+  const { setStratField, pendingKeys, flush } = useStratbookContext();
+  const [editing, setEditing] = useState(false);
+
+  if (editing) {
+    return (
+      <textarea
+        autoFocus
+        aria-label="Note"
+        rows={2}
+        value={strat.note}
+        placeholder="Note, e.g. Bad spawns: open windows. Links become clickable."
+        onChange={event => setStratField(strat.id, 'note', event.target.value)}
+        onFocus={event => {
+          const end = event.target.value.length;
+          event.target.setSelectionRange(end, end);
+        }}
+        onKeyDown={event => {
+          if (event.key === 'Escape') event.currentTarget.blur();
+        }}
+        onBlur={() => {
+          setEditing(false);
+          void flush();
+        }}
+        className={clsx(
+          cellClass,
+          'border-border-elevated field-sizing-content min-h-[58px] resize-none text-lg',
+          pendingKeys.has(`strat:${strat.id}:note`) && pendingRing
+        )}
+      />
+    );
+  }
+
+  if (!strat.note) {
+    return (
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        className={clsx(
+          cellClass,
+          'text-foreground-muted w-auto self-start text-left text-sm'
+        )}
+      >
+        + Add a note
+      </button>
+    );
+  }
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label="Edit note"
+      title="Click to edit the note"
+      onClick={event => {
+        // links inside the note stay links
+        if (event.target instanceof HTMLAnchorElement) return;
+        setEditing(true);
+      }}
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          setEditing(true);
+        }
+      }}
+      className="hover:ring-border-elevated focus-visible:ring-ring cursor-text rounded-md hover:ring-1 focus-visible:ring-2 focus-visible:outline-none"
+    >
+      <NoteCard text={strat.note} large />
+    </div>
+  );
+}
+
+function StratMenu({
+  strat,
+  canMoveUp,
+  canMoveDown,
+  onDelete,
+}: {
+  strat: StratWithRows;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onDelete: () => void;
+}) {
+  const { setStratField, moveStrat } = useStratbookContext();
+  const otherSide = strat.side === 'T' ? 'CT' : 'T';
+
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button
+          type="button"
+          className={buttonClass.secondary}
+          aria-label="Strat options"
+        >
+          <DotsHorizontalIcon aria-hidden="true" />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="end"
+          sideOffset={4}
+          className="bg-surface-elevated border-border-elevated text-foreground z-50 min-w-52 rounded-md border p-1.5 shadow-lg"
+        >
+          <DropdownMenu.Item
+            className={menuItem}
+            onSelect={() => setStratField(strat.id, 'side', otherSide)}
+          >
+            <UpdateIcon aria-hidden="true" /> Switch to {otherSide} side
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            className={menuItem}
+            disabled={!canMoveUp}
+            onSelect={() => moveStrat(strat.id, -1)}
+          >
+            <ArrowUpIcon aria-hidden="true" /> Move earlier
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            className={menuItem}
+            disabled={!canMoveDown}
+            onSelect={() => moveStrat(strat.id, 1)}
+          >
+            <ArrowDownIcon aria-hidden="true" /> Move later
+          </DropdownMenu.Item>
+          <DropdownMenu.Separator className="bg-border my-1.5 h-px" />
+          <DropdownMenu.Item
+            className={clsx(menuItem, 'text-status-unready')}
+            onSelect={onDelete}
+          >
+            <TrashIcon aria-hidden="true" /> Delete strat…
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
 
 export function StratDetail({
   slug,
@@ -19,9 +179,10 @@ export function StratDetail({
   slug: string;
   stratId: number;
 }) {
-  const { book, me, topSide, editingStratId, setEditingStratId } =
+  const { book, topSide, setStratField, removeStrat, pendingKeys, flush } =
     useStratbookContext();
   const router = useRouter();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   if (!book) return null;
 
   const map = book.maps.find(item => item.slug === slug);
@@ -55,7 +216,6 @@ export function StratDetail({
   const next = flat[(position + 1) % flat.length];
   const sameSide = stratsFor(book, map.id, strat.side);
   const sideIndex = sameSide.findIndex(item => item.id === strat.id);
-  const editing = editingStratId === strat.id;
 
   return (
     <main className="mx-auto flex max-w-[1240px] flex-col gap-4 p-4 sm:p-6">
@@ -80,158 +240,90 @@ export function StratDetail({
               </Link>
             </>
           )}
-          {!editing && (
-            <button
-              type="button"
-              className={buttonClass.primary}
-              onClick={() => setEditingStratId(strat.id)}
-            >
-              <Pencil1Icon aria-hidden="true" /> Edit
-            </button>
-          )}
+          <StratMenu
+            strat={strat}
+            canMoveUp={sideIndex > 0}
+            canMoveDown={sideIndex < sameSide.length - 1}
+            onDelete={() => setConfirmDelete(true)}
+          />
         </div>
       </div>
 
-      {editing ? (
-        <StratEditor
-          strat={strat}
-          canMoveUp={sideIndex > 0}
-          canMoveDown={sideIndex < sameSide.length - 1}
-          onDone={() => setEditingStratId(null)}
-          onDeleted={() => {
-            setEditingStratId(null);
-            router.replace(overviewHref);
-          }}
-        />
-      ) : (
-        <div className="bg-surface border-border flex flex-col gap-4 rounded-lg border p-4 sm:p-6">
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-3">
-              <SideBadge side={strat.side} />
-              <p className="text-foreground-secondary text-xs font-medium tracking-wide uppercase">
-                {map.name} · strat {sideIndex + 1}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-3xl font-semibold break-words sm:text-4xl">
-                {strat.name || 'Untitled strat'}
-              </h2>
-              <TypeBadge type={getStratType(strat.rows)} />
-            </div>
-          </div>
-
-          {strat.note && <NoteCard text={strat.note} large />}
-
-          {strat.rows.length === 0 ? (
-            <p className="text-foreground-secondary">
-              No rows yet. Press Edit to add who does what.
-            </p>
-          ) : (
-            <>
-              {/* phone: stacked rows */}
-              <ul className="border-border divide-border divide-y overflow-hidden rounded-lg border md:hidden">
-                {strat.rows.map(row => {
-                  const mine = isMyRow(row, me);
-                  return (
-                    <li
-                      key={row.id}
-                      className={clsx(
-                        'flex flex-col gap-1 px-4 py-3',
-                        mine && 'bg-highlight'
-                      )}
-                    >
-                      <div className="flex items-center gap-2">
-                        <Marker color={row.color} kind={row.kind} />
-                        <strong className="flex-1">
-                          <span className="sr-only">
-                            {mine ? 'You: ' : ''}
-                            {row.kind === 'spawn' ? 'By spawn: ' : ''}
-                          </span>
-                          {row.who || '–'}
-                        </strong>
-                        <span className="text-foreground-secondary text-sm">
-                          {row.position}
-                        </span>
-                      </div>
-                      {row.job && (
-                        <p className="pl-[22px] leading-snug whitespace-pre-line">
-                          {row.job}
-                        </p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-
-              {/* second screen: table */}
-              <div className="border-border hidden overflow-hidden rounded-lg border md:block">
-                <table className="w-full border-collapse text-left">
-                  <thead>
-                    <tr className="bg-surface-elevated text-foreground-secondary text-xs tracking-wide uppercase">
-                      <th scope="col" className="w-1/5 px-4 py-2.5">
-                        Who
-                      </th>
-                      <th scope="col" className="w-1/5 px-4 py-2.5">
-                        Position
-                      </th>
-                      <th scope="col" className="px-4 py-2.5">
-                        Job
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-border divide-y">
-                    {strat.rows.map(row => {
-                      const mine = isMyRow(row, me);
-                      return (
-                        <tr
-                          key={row.id}
-                          className={clsx(mine && 'bg-highlight')}
-                        >
-                          <th scope="row" className="px-4 py-3.5 font-semibold">
-                            <div className="flex items-center gap-2.5">
-                              <Marker color={row.color} kind={row.kind} />
-                              <span>
-                                <span className="sr-only">
-                                  {mine ? 'You: ' : ''}
-                                  {row.kind === 'spawn' ? 'By spawn: ' : ''}
-                                </span>
-                                {row.who || '–'}
-                              </span>
-                              {mine && (
-                                <span
-                                  aria-hidden="true"
-                                  className="border-border-elevated rounded-full border px-2 text-xs font-medium"
-                                >
-                                  You
-                                </span>
-                              )}
-                            </div>
-                          </th>
-                          <td className="px-4 py-3.5">{row.position || '–'}</td>
-                          <td className="px-4 py-3.5 text-lg whitespace-pre-line">
-                            {row.job || '–'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="text-foreground-secondary flex flex-wrap items-center gap-4 text-sm">
-                <span className="inline-flex items-center gap-1.5">
-                  <Marker color="gray" kind="player" /> fixed player
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Marker color="gray" kind="spawn" /> taken by spawn
-                </span>
-              </div>
-            </>
-          )}
+      {confirmDelete && (
+        <div
+          role="alertdialog"
+          aria-label="Delete strat"
+          className="bg-status-unready-bg/40 border-status-unready/40 flex flex-wrap items-center gap-2 rounded-lg border p-3"
+        >
+          <p className="min-w-0 flex-1 text-sm">
+            Delete <strong>{strat.name || 'this strat'}</strong> for everyone?
+            This cannot be undone.
+          </p>
+          <button
+            type="button"
+            className={buttonClass.danger}
+            onClick={async () => {
+              await removeStrat(strat.id);
+              router.replace(overviewHref);
+            }}
+          >
+            <TrashIcon aria-hidden="true" /> Yes, delete
+          </button>
+          <button
+            type="button"
+            className={buttonClass.ghost}
+            onClick={() => setConfirmDelete(false)}
+          >
+            Cancel
+          </button>
         </div>
       )}
 
-      <PictureGallery strat={strat} editing={editing} />
+      <div className="bg-surface border-border flex flex-col gap-4 rounded-lg border p-4 sm:p-6">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-3">
+            <SideBadge side={strat.side} />
+            <p className="text-foreground-secondary text-xs font-medium tracking-wide uppercase">
+              {map.name} · strat {sideIndex + 1}
+            </p>
+            <TypeBadge type={getStratType(strat.rows)} />
+          </div>
+          <h2 className="-mx-2">
+            <input
+              aria-label="Strat name"
+              placeholder="Strat name"
+              value={strat.name}
+              maxLength={60}
+              onChange={event =>
+                setStratField(strat.id, 'name', event.target.value)
+              }
+              onKeyDown={event => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+              }}
+              onBlur={() => void flush()}
+              className={clsx(
+                cellClass,
+                'text-3xl font-semibold sm:text-4xl',
+                pendingKeys.has(`strat:${strat.id}:name`) && pendingRing
+              )}
+            />
+          </h2>
+        </div>
+
+        <NoteField strat={strat} />
+        <StratRows strat={strat} />
+
+        <div className="text-foreground-secondary flex flex-wrap items-center gap-4 text-sm">
+          <span className="inline-flex items-center gap-1.5">
+            <Marker color="gray" kind="player" /> fixed player
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Marker color="gray" kind="spawn" /> taken by spawn
+          </span>
+        </div>
+      </div>
+
+      <PictureGallery strat={strat} />
     </main>
   );
 }

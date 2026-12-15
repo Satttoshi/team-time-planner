@@ -28,6 +28,18 @@ export const SIDE_BORDER: Record<StratSide, string> = {
   CT: 'border-side-ct',
 };
 
+/** "That's me" row highlight, tinted in the colour of the strat's side. */
+export const HIGHLIGHT_BG: Record<StratSide, string> = {
+  T: 'bg-highlight-t',
+  CT: 'bg-highlight-ct',
+};
+
+/** The same highlight, applied below the `sm` breakpoint only. */
+export const HIGHLIGHT_BG_PHONE: Record<StratSide, string> = {
+  T: 'max-sm:bg-highlight-t',
+  CT: 'max-sm:bg-highlight-ct',
+};
+
 /** Who-marker: round = fixed player, square = taken by spawn. */
 export function Marker({
   color,
@@ -103,6 +115,15 @@ export const buttonClass = {
 export const inputClass = clsx(
   'border-border-elevated bg-background text-foreground placeholder:text-foreground-muted w-full rounded-md border px-2.5 py-1.5 text-sm',
   'focus:border-primary focus:ring-ring focus:ring-1 focus:outline-none'
+);
+
+/**
+ * An always-editable cell that reads like plain text until you hover or
+ * focus it (the stratbook is edited in place, like a spreadsheet).
+ */
+export const cellClass = clsx(
+  'text-foreground placeholder:text-foreground-muted/60 w-full min-w-0 rounded border border-transparent bg-transparent px-2 py-1.5',
+  'hover:border-border-elevated focus:border-primary focus:bg-background focus:outline-none'
 );
 
 /** Field that is being saved: the planner's sync ring. */

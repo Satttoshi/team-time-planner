@@ -16,6 +16,8 @@ import { useStratbookContext } from './StratbookProvider';
 import { NoteCard } from './NoteCard';
 import {
   buttonClass,
+  HIGHLIGHT_BG,
+  HIGHLIGHT_BG_PHONE,
   inputClass,
   Marker,
   SIDE_BG,
@@ -67,7 +69,11 @@ export function StratCard({
             // "that's me": one band across the row. The cells stretch to the
             // row height so an empty position still carries the highlight.
             const band =
-              mine && 'bg-highlight -my-0.5 self-stretch py-0.5 font-semibold';
+              mine &&
+              clsx(
+                HIGHLIGHT_BG[strat.side],
+                '-my-0.5 self-stretch py-0.5 font-semibold'
+              );
             return (
               <li key={row.id} className="contents" data-mine={mine}>
                 <span className="flex pt-1">
@@ -89,8 +95,9 @@ export function StratCard({
                 <span
                   className={clsx(
                     'col-start-3 flex min-w-0 flex-wrap gap-x-2 sm:contents',
+                    mine && HIGHLIGHT_BG_PHONE[strat.side],
                     mine &&
-                      'max-sm:bg-highlight max-sm:-mx-1.5 max-sm:-my-0.5 max-sm:self-stretch max-sm:rounded-r max-sm:px-1.5 max-sm:py-0.5 max-sm:font-semibold'
+                      'max-sm:-mx-1.5 max-sm:-my-0.5 max-sm:self-stretch max-sm:rounded-r max-sm:px-1.5 max-sm:py-0.5 max-sm:font-semibold'
                   )}
                 >
                   <span

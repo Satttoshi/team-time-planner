@@ -15,13 +15,7 @@ function titleOf(file: File): string {
   return file.name.replace(/\.[^.]+$/, '');
 }
 
-export function PictureGallery({
-  strat,
-  editing,
-}: {
-  strat: StratWithRows;
-  editing: boolean;
-}) {
+export function PictureGallery({ strat }: { strat: StratWithRows }) {
   const { addPicture, removePicture } = useStratbookContext();
   const [zoomed, setZoomed] = useState<StratPictureMeta | null>(null);
   const [uploading, setUploading] = useState(0);
@@ -90,16 +84,14 @@ export function PictureGallery({
               <span className="min-w-0 flex-1 truncate">
                 {picture.title || 'Picture'}
               </span>
-              {editing && (
-                <button
-                  type="button"
-                  className={buttonClass.icon}
-                  aria-label={`Delete picture: ${picture.title}`}
-                  onClick={() => removePicture(stratId, picture.id)}
-                >
-                  <TrashIcon aria-hidden="true" />
-                </button>
-              )}
+              <button
+                type="button"
+                className={buttonClass.icon}
+                aria-label={`Delete picture: ${picture.title}`}
+                onClick={() => removePicture(stratId, picture.id)}
+              >
+                <TrashIcon aria-hidden="true" />
+              </button>
             </figcaption>
           </figure>
         ))}
