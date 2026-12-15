@@ -9,6 +9,7 @@ import {
   TrashIcon,
 } from '@radix-ui/react-icons';
 import { clsx } from 'clsx';
+import { twMerge } from 'tailwind-merge';
 import { STRAT_COLORS, STRAT_SIDES, type StratRow } from '@/lib/db/schema';
 import {
   colorForWho,
@@ -245,10 +246,8 @@ export function StratEditor({
               setStratField(strat.id, 'name', event.target.value)
             }
             onBlur={() => void flush()}
-            className={clsx(
-              inputClass,
-              'text-2xl font-semibold',
-              pending('name')
+            className={twMerge(
+              clsx(inputClass, 'text-2xl font-semibold', pending('name'))
             )}
           />
         </label>

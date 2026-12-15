@@ -36,6 +36,12 @@ npx drizzle-kit migrate    # apply migrations
 npm run db:studio          # browse the DB with Drizzle Studio
 ```
 
+## Stratbook
+
+`/stratbook` is the team's stratbook: one page per map (`/stratbook/nuke`), strats grouped by T and CT side, a details page per strat with who does what, a note and pictures. Everything is edited in place — press **Edit** on a strat, type, and each field saves itself; several people can edit the same strat at once. Maps are added, renamed, reordered and deleted with the gear button next to the map list. "I am" highlights your own rows on this device.
+
+To import strats from Google-Sheets CSV exports, put them in `.dump/` (gitignored) and run `npx tsx scripts/import-stratbook.ts` (`--replace` re-imports maps that already have strats, `--list` shows what is stored).
+
 ## Scripts
 
 | Command                 | Description                                      |

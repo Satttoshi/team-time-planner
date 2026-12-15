@@ -1,0 +1,182 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {
+  makeStrat,
+  makeStratMap,
+  makeStratRow,
+  makeStratbook,
+} from '@/test-utils/factories';
+import { renderWithStratbook } from '@/test-utils/stratbookContext';
+
+const nav = vi.hoisted(() => ({
+  params: {} as { map?: string },
+  router: { push: vi.fn(), replace: vi.fn() },
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => nav.router,
+  useParams: () => nav.params,
+}));
+vi.mock('./StratbookProvider', async () => {
+  const helper = await import('@/test-utils/stratbookContext');
+  return { useStratbookContext: helper.useMockStratbookContext };
+});
+
+import { StratbookShell } from './StratbookShell';
+
+function bookWithRoster() {
+  const ancient = makeStratMap({ id: 1, slug: 'ancient', name: 'Ancient' });
+  const nuke = makeStratMap({ id: 2, slug: 'nuke', name: 'Nuke' });
+  return makeStratbook({
+    maps: [ancient, nuke],
+    strats: [
+      makeStrat({
+        mapId: 1,
+        rows: [
+          makeStratRow({ who: 'Yush', color: 'green' }),
+          makeStratRow({ who: 'dimi', color: 'orange' }),
+          makeStratRow({ kind: 'spawn', who: '1st spawn' }),
+        ],
+      }),
+    ],
+  });
+}
+
+const shell = (
+  <StratbookShell>
+    <p>page content</p>
+  </StratbookShell>
+);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  nav.params = {};
+});
+
+describe('StratbookShell', () => {
+  it('shows a spinner instead of the page until the book has loaded', () => {
+    renderWithStratbook(shell, { book: null });
+
+    expect(
+      screen.getByRole('status', { name: 'Loading stratbook' })
+    ).toBeInTheDocument();
+    expect(screen.queryByText('page content')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Manage maps' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('links every map and marks the open one as the current page', () => {
+    nav.params = { map: 'nuke' };
+    renderWithStratbook(shell, { book: bookWithRoster() });
+
+    const mapNav = screen.getByRole('navigation', { name: 'Map' });
+    const ancient = within(mapNav).getByRole('link', { name: 'Ancient' });
+    const nuke = within(mapNav).getByRole('link', { name: 'Nuke' });
+    expect(ancient).toHaveAttribute('href', '/stratbook/ancient');
+    expect(ancient).not.toHaveAttribute('aria-current');
+    expect(nuke).toHaveAttribute('href', '/stratbook/nuke');
+    expect(nuke).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByText('page content')).toBeInTheDocument();
+  });
+
+  it('links back to the team planner', () => {
+    renderWithStratbook(shell, { book: bookWithRoster() });
+
+    expect(screen.getByRole('link', { name: /Team planner/ })).toHaveAttribute(
+      'href',
+      '/'
+    );
+  });
+
+  it.each([
+    [{ isSaving: false, loadFailed: false }, 'Saved'],
+    [{ isSaving: true, loadFailed: false }, 'Saving…'],
+    // a failed poll wins: nothing is known to be saved while offline
+    [{ isSaving: true, loadFailed: true }, 'Offline – retrying'],
+  ])('reports the sync state %o as "%s"', (state, label) => {
+    renderWithStratbook(shell, { book: bookWithRoster(), ...state });
+
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it('shows a failed save and lets the user dismiss it', async () => {
+    const user = userEvent.setup();
+    const { ctx } = renderWithStratbook(shell, {
+      book: bookWithRoster(),
+      saveError: 'Could not save your last change.',
+    });
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not save your last change.'
+    );
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+    expect(ctx.dismissSaveError).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no alert while saving works', () => {
+    renderWithStratbook(shell, { book: bookWithRoster() });
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  describe('"I am" picker', () => {
+    it('offers the fixed players of the book, not the spawn slots', () => {
+      renderWithStratbook(shell, { book: bookWithRoster() });
+
+      const select = screen.getByLabelText('I am');
+      expect(
+        within(select)
+          .getAllByRole('option')
+          .map(option => option.textContent)
+      ).toEqual(['nobody', 'Yush', 'dimi']);
+      expect(select).toHaveValue('');
+    });
+
+    it('stores the picked player and null for nobody', async () => {
+      const user = userEvent.setup();
+      const { ctx } = renderWithStratbook(shell, {
+        book: bookWithRoster(),
+        me: 'Yush',
+      });
+      const select = screen.getByLabelText('I am');
+      expect(select).toHaveValue('Yush');
+
+      await user.selectOptions(select, 'dimi');
+      expect(ctx.setMe).toHaveBeenLastCalledWith('dimi');
+
+      await user.selectOptions(select, 'nobody');
+      expect(ctx.setMe).toHaveBeenLastCalledWith(null);
+    });
+
+    it('keeps a stored name selectable that no strat uses any more', () => {
+      renderWithStratbook(shell, { book: bookWithRoster(), me: 'Daniel' });
+
+      const select = screen.getByLabelText('I am');
+      expect(select).toHaveValue('Daniel');
+      expect(
+        within(select).getByRole('option', { name: 'Daniel' })
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe('side toggle', () => {
+    it('marks the side that is on top and switches on click', async () => {
+      const user = userEvent.setup();
+      const { ctx } = renderWithStratbook(shell, {
+        book: bookWithRoster(),
+        topSide: 'CT',
+      });
+
+      const group = screen.getByRole('group', { name: 'Side shown on top' });
+      const t = within(group).getByRole('button', { name: 'T on top' });
+      const ct = within(group).getByRole('button', { name: 'CT on top' });
+      expect(t).toHaveAttribute('aria-pressed', 'false');
+      expect(ct).toHaveAttribute('aria-pressed', 'true');
+
+      await user.click(t);
+      expect(ctx.setTopSide).toHaveBeenCalledWith('T');
+    });
+  });
+});

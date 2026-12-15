@@ -64,16 +64,21 @@ export function StratCard({
         <ul className="grid grid-cols-[14px_max-content_minmax(0,1fr)] items-start gap-x-3 gap-y-1.5 sm:grid-cols-[14px_max-content_fit-content(130px)_minmax(0,1fr)]">
           {strat.rows.map(row => {
             const mine = isMyRow(row, me);
-            const cell = clsx(
-              mine && 'bg-highlight -mx-1.5 -my-0.5 px-1.5 py-0.5 font-semibold'
-            );
+            // "that's me": one band across the row. The cells stretch to the
+            // row height so an empty position still carries the highlight.
+            const band =
+              mine && 'bg-highlight -my-0.5 self-stretch py-0.5 font-semibold';
             return (
               <li key={row.id} className="contents" data-mine={mine}>
-                <span className={clsx('flex pt-1', mine && 'relative')}>
+                <span className="flex pt-1">
                   <Marker color={row.color} kind={row.kind} />
                 </span>
                 <span
-                  className={clsx('font-semibold', cell, mine && 'rounded-l')}
+                  className={clsx(
+                    'font-semibold',
+                    band,
+                    mine && '-mx-1.5 rounded-l px-1.5'
+                  )}
                 >
                   <span className="sr-only">
                     {mine ? 'You: ' : ''}
@@ -81,15 +86,29 @@ export function StratCard({
                   </span>
                   {row.who || '–'}
                 </span>
-                <span className="col-start-3 flex min-w-0 flex-wrap gap-x-2 sm:contents">
-                  <span className={clsx('text-foreground-secondary', cell)}>
+                <span
+                  className={clsx(
+                    'col-start-3 flex min-w-0 flex-wrap gap-x-2 sm:contents',
+                    mine &&
+                      'max-sm:bg-highlight max-sm:-mx-1.5 max-sm:-my-0.5 max-sm:self-stretch max-sm:rounded-r max-sm:px-1.5 max-sm:py-0.5 max-sm:font-semibold'
+                  )}
+                >
+                  <span
+                    className={clsx(
+                      'text-foreground-secondary',
+                      mine && 'sm:-mx-1.5 sm:px-1.5',
+                      mine && 'max-sm:bg-transparent',
+                      band
+                    )}
+                  >
                     {row.position}
                   </span>
                   <span
                     className={clsx(
                       'min-w-0 break-words',
-                      cell,
-                      mine && 'rounded-r'
+                      mine && 'sm:-mx-1.5 sm:rounded-r sm:px-1.5',
+                      mine && 'max-sm:bg-transparent',
+                      band
                     )}
                   >
                     {row.job}

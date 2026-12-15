@@ -111,7 +111,7 @@ export function StratbookShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="bg-background text-foreground min-h-screen">
-      <header className="bg-surface border-border sticky top-0 z-30 flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 sm:px-6">
+      <header className="bg-surface border-border z-30 flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 sm:sticky sm:top-0 sm:px-6">
         <div>
           <Link
             href="/"
