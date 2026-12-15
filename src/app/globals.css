@@ -40,6 +40,25 @@
   --color-scrollbar-track: #111111; /* scrollbar track */
   --color-scrollbar-thumb: #374151; /* scrollbar thumb */
   --color-scrollbar-thumb-hover: #4b5563; /* scrollbar thumb hover */
+
+  /* Stratbook: side labels (T = amber, CT = light blue) with their text colour */
+  --color-side-t: #f2b964;
+  --color-side-ct: #85cee4;
+  --color-side-ink: #0d2653;
+  /* Stratbook: "that's me" row highlight and note cards */
+  --color-highlight: #16324a;
+  --color-note: #fcd34d;
+  --color-note-bg: #2b2410;
+  /* Stratbook: who-markers (stored as keys in strat_rows.color) */
+  --color-marker-gray: #a8b2c3;
+  --color-marker-green: #3fb565;
+  --color-marker-yellow: #e8d21d;
+  --color-marker-orange: #e8912d;
+  --color-marker-purple: #a463c4;
+  --color-marker-blue: #4a90d9;
+  --color-marker-pink: #d65db1;
+  --color-marker-red: #e0564f;
+  --color-marker-teal: #2bb3a3;
 }
 
 @layer base {
@@ -74,6 +93,22 @@
     --color-scrollbar-track: #f3f4f6; /* light scrollbar track */
     --color-scrollbar-thumb: #d1d5db; /* light scrollbar thumb */
     --color-scrollbar-thumb-hover: #9ca3af; /* light scrollbar thumb hover */
+
+    --color-side-t: #f2b964;
+    --color-side-ct: #85cee4;
+    --color-side-ink: #0d2653;
+    --color-highlight: #dff1f8;
+    --color-note: #92400e;
+    --color-note-bg: #fef3c7;
+    --color-marker-gray: #8a94a6;
+    --color-marker-green: #2e9e4f;
+    --color-marker-yellow: #d9bf0c;
+    --color-marker-orange: #e07f17;
+    --color-marker-purple: #8e44ad;
+    --color-marker-blue: #3b7fc9;
+    --color-marker-pink: #c94aa2;
+    --color-marker-red: #d1433c;
+    --color-marker-teal: #1f9c8d;
   }
 }
 
