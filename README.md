@@ -1,10 +1,10 @@
 # Team Time Planner
 
-Real-time availability planner for a Counter-Strike team. Players fill in per-hour availability on a rolling 14-day grid — with optimistic updates and background polling, so the whole team can edit at once without stepping on each other. A built-in **match planner** adds collaborative documents for planning FACEIT matches.
+Real-time availability planner for a Counter-Strike team. Players fill in per-hour availability on a rolling 14-day grid — with optimistic updates and background polling, so the whole team can edit at once without stepping on each other.
 
 ## Stack
 
-Next.js 16 (App Router, server actions) · React 19 · Neon Postgres + Drizzle ORM · Tailwind CSS 4 + Radix UI · Tiptap · Swiper.js · Temporal API (`temporal-polyfill`) · Vitest 4 + React Testing Library
+Next.js 16 (App Router, server actions) · React 19 · Neon Postgres + Drizzle ORM · Tailwind CSS 4 + Radix UI · Swiper.js · Temporal API (`temporal-polyfill`) · Vitest 4 + React Testing Library
 
 ## Getting Started
 
@@ -20,12 +20,11 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ### Environment variables
 
-| Variable                | Required        | Purpose                                                  |
-| ----------------------- | --------------- | -------------------------------------------------------- |
-| `DATABASE_URL`          | yes             | Neon Postgres connection string                          |
-| `APP_PASSWORD`          | no (dev)        | Password gate for the whole app; unset = open access     |
-| `AUTH_SECRET`           | no              | Optional secret for auth hardening                       |
-| `BLOB_READ_WRITE_TOKEN` | for match plans | Vercel Blob token for image uploads in the match planner |
+| Variable       | Required | Purpose                                              |
+| -------------- | -------- | ---------------------------------------------------- |
+| `DATABASE_URL` | yes      | Neon Postgres connection string                      |
+| `APP_PASSWORD` | no (dev) | Password gate for the whole app; unset = open access |
+| `AUTH_SECRET`  | no       | Optional secret for auth hardening                   |
 
 ### Database
 
@@ -58,15 +57,13 @@ Built for [Vercel](https://vercel.com) + [Neon](https://neon.tech):
 
 1. Import the repo into Vercel.
 2. Set `DATABASE_URL`, `APP_PASSWORD`, and `AUTH_SECRET` in the project's environment variables.
-3. For the match planner's image uploads, attach a Vercel Blob store and set `BLOB_READ_WRITE_TOKEN`.
 
 ## Architecture Notes
 
 - **Availability model** — one row per player per day; `availability.hours` is JSONB (`{ "19": "ready", "20": "uncertain" }`). Single-hour writes use `jsonb_set` so concurrent updates to different hours never clobber each other.
 - **Optimistic update pipeline** — `useGridState` → `useOptimisticUpdates` → `useUpdateQueue` → `usePolling`. Clicks are batched (~300ms), pending chips show a sync ring, and polling pauses during active editing (resumes ~2s after). Server data never overwrites pending optimistic changes.
 - **Dates & time** — all date/time logic uses the Temporal API (`temporal-polyfill`); dates are stored as `YYYY-MM-DD` strings. The `Date` API is considered deprecated in this codebase.
-- **Auth** — a cookie-based password gate in `src/proxy.ts` redirects everything except `/auth`, `/api`, and `/_next` to `/auth` unless the `auth-password` cookie matches `APP_PASSWORD`. `/api` routes validate the password themselves.
-- **Match planner concurrency** — a `version` counter (optimistic concurrency) plus a `presence` JSONB map on the document row; no websockets involved.
+- **Auth** — a cookie-based password gate in `src/proxy.ts` redirects everything except `/auth`, `/api`, and `/_next` to `/auth` unless the `auth-password` cookie matches `APP_PASSWORD`. `/api` routes (none currently) must validate the password themselves.
 - **Styling** — design tokens only (defined in `src/app/globals.css`): status colors, surfaces, text, and border tokens with light/dark support via next-themes. Raw Tailwind colors are not used.
 
 ## Testing & Contributing
@@ -80,6 +77,5 @@ npm run test:coverage         # coverage report (70% minimum thresholds)
 - Tests are co-located with their source (`src/lib/dateUtils.ts` → `src/lib/dateUtils.test.ts`); shared factories and a Drizzle mock live in `src/test-utils/`.
 - Tests never touch a real database — `@/lib/db` is mocked (see `src/lib/actions.test.ts` for the pattern).
 - Timer-based logic (batching, polling) is tested with Vitest fake timers.
-- The Tiptap editor UI is excluded from coverage — jsdom can't exercise ProseMirror/contenteditable.
 
 **Definition of done** for any change: `npm run check` passes (lint, format check, typecheck, tests with coverage — the same steps CI runs), and new or changed behavior is covered by tests.

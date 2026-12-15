@@ -1,6 +1,6 @@
 # Counter-Strike Team Planner
 
-Real-time availability planner for a CS team: players fill in per-hour availability on a 14-day grid with optimistic updates and background polling. A second feature, the **match planner**, provides collaborative Tiptap documents for planning FACEIT matches.
+Real-time availability planner for a CS team: players fill in per-hour availability on a 14-day grid with optimistic updates and background polling.
 
 ## Stack
 
@@ -49,12 +49,4 @@ Each rule has more detail in a file under `.claude/rules/`, loaded automatically
 ## Auth
 
 - Cookie-based password gate: `src/proxy.ts` redirects everything except `/auth`, `/api`, `/_next` to `/auth` unless the `auth-password` cookie matches `APP_PASSWORD`. No `APP_PASSWORD` set = open access (dev mode).
-- `/api` routes are not covered by the proxy — they validate `APP_PASSWORD` themselves. Keep doing that for new routes.
-
-## Match Planner
-
-Collaborative match-planning documents at `/match-planner` (Tiptap editor, `match_documents` table). Gotchas:
-
-- Concurrency uses a `version` counter (optimistic concurrency) and a `presence` JSONB map on the row — not websockets.
-- Image uploads go to Vercel Blob via `/api/upload` + `/api/image` (needs `BLOB_READ_WRITE_TOKEN`).
-- The editor UI (`src/components/match-planner/`) is excluded from unit-test coverage — jsdom can't exercise ProseMirror/contenteditable.
+- `/api` routes are not covered by the proxy (there are none currently), so any new route must validate `APP_PASSWORD` itself.

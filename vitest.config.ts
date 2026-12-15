@@ -22,9 +22,6 @@ export default defineConfig({
         'src/test-utils/**',
         // Next.js glue (pages, layouts, API route handlers) — covered by e2e, not unit tests
         'src/app/**',
-        // Tiptap-based collaborative editor UI — depends on contenteditable/ProseMirror,
-        // which jsdom cannot meaningfully exercise
-        'src/components/match-planner/**',
         // Thin wrapper around Swiper's DOM/touch engine — not meaningful in jsdom
         'src/components/SwiperContainer.tsx',
         // Database connection bootstrap (requires live DATABASE_URL)

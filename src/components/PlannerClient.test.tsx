@@ -45,10 +45,6 @@ describe('PlannerClient', () => {
       screen.getByRole('status', { name: 'Loading availability' })
     ).toBeInTheDocument();
     expect(screen.queryByTestId('swiper')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Match Plans/ })).toHaveAttribute(
-      'href',
-      '/match-planner'
-    );
 
     resolveLoad({ '2026-07-23': [] });
 

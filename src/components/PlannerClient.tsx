@@ -12,7 +12,6 @@ import {
   getTwoWeekWindow,
 } from '@/lib/dateUtils';
 import { SwiperContainer } from './SwiperContainer';
-import { PlannerFooter } from './PlannerFooter';
 import { usePolling } from '@/hooks/usePolling';
 
 export function PlannerClient() {
@@ -64,7 +63,7 @@ export function PlannerClient() {
   });
 
   return (
-    <main className="min-h-screen pb-14">
+    <main className="min-h-screen">
       <div className="container mx-auto h-[700px]">
         {playerAvailabilityMap ? (
           <SwiperContainer
@@ -85,7 +84,6 @@ export function PlannerClient() {
           </div>
         )}
       </div>
-      <PlannerFooter />
     </main>
   );
 }
