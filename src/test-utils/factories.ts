@@ -17,6 +17,7 @@ export function makePlayer(overrides: Partial<Player> = {}): Player {
     role: 'player',
     sortOrder: id,
     isActive: 1,
+    color: 'gray',
     createdAt: new Date('2026-01-01T00:00:00Z'),
     ...overrides,
   };
@@ -47,6 +48,7 @@ export function makeStratRow(overrides: Partial<StratRow> = {}): StratRow {
     id,
     stratId: 1,
     kind: 'player',
+    playerId: null,
     who: `Player ${id}`,
     position: '',
     job: '',
@@ -76,5 +78,5 @@ export function makeStrat(
 }
 
 export function makeStratbook(overrides: Partial<Stratbook> = {}): Stratbook {
-  return { maps: [], strats: [], ...overrides };
+  return { maps: [], strats: [], players: [], ...overrides };
 }

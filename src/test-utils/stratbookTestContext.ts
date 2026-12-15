@@ -22,6 +22,8 @@ export function buildStratbookContext(
     flush: vi.fn(async () => {}),
     setStratField: vi.fn(),
     setRowField: vi.fn(),
+    setRowPlayer: vi.fn(),
+    setPlayerColor: vi.fn(),
     addStrat: vi.fn(async () => undefined),
     removeStrat: vi.fn(async () => undefined),
     sortStrats: vi.fn(),

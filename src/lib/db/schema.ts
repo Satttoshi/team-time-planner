@@ -7,6 +7,21 @@ import {
   integer,
 } from 'drizzle-orm/pg-core';
 
+// Marker colours are stored as keys; the values live in globals.css
+// (`--color-marker-*`) so each has a light and a dark variant.
+export const STRAT_COLORS = [
+  'gray',
+  'green',
+  'yellow',
+  'orange',
+  'purple',
+  'blue',
+  'pink',
+  'red',
+  'teal',
+] as const;
+export type StratColor = (typeof STRAT_COLORS)[number];
+
 export const players = pgTable('players', {
   id: serial('id').primaryKey(),
   name: text('name').notNull(),
@@ -15,6 +30,8 @@ export const players = pgTable('players', {
     .default('player'),
   sortOrder: integer('sort_order').notNull().default(1),
   isActive: integer('is_active').notNull().default(1),
+  // marker colour in the stratbook (rows linked to this player show it)
+  color: text('color', { enum: STRAT_COLORS }).notNull().default('gray'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -46,21 +63,6 @@ export const STRAT_ROW_KINDS = ['player', 'spawn'] as const;
 // 'player' = a fixed player takes the row, 'spawn' = whoever gets the spawn
 export type StratRowKind = (typeof STRAT_ROW_KINDS)[number];
 
-// Marker colours are stored as keys; the values live in globals.css
-// (`--color-marker-*`) so each has a light and a dark variant.
-export const STRAT_COLORS = [
-  'gray',
-  'green',
-  'yellow',
-  'orange',
-  'purple',
-  'blue',
-  'pink',
-  'red',
-  'teal',
-] as const;
-export type StratColor = (typeof STRAT_COLORS)[number];
-
 export const stratMaps = pgTable('strat_maps', {
   id: serial('id').primaryKey(),
   slug: text('slug').notNull().unique(),
@@ -90,6 +92,12 @@ export const stratRows = pgTable('strat_rows', {
     .notNull()
     .references(() => strats.id, { onDelete: 'cascade' }),
   kind: text('kind', { enum: STRAT_ROW_KINDS }).notNull().default('player'),
+  // A fixed-player row normally points at a planner player; `who` and
+  // `color` are then read from that player. null = free text (spawn slots,
+  // "A / B" rows, people who are not in the planner).
+  playerId: integer('player_id').references(() => players.id, {
+    onDelete: 'set null',
+  }),
   who: text('who').notNull().default(''),
   position: text('position').notNull().default(''),
   job: text('job').notNull().default(''),

@@ -2,6 +2,7 @@ import {
   STRAT_COLORS,
   STRAT_ROW_KINDS,
   STRAT_SIDES,
+  type Player,
   type Strat,
   type StratColor,
   type StratMap,
@@ -23,11 +24,15 @@ export interface StratWithRows extends Strat {
 export interface Stratbook {
   maps: StratMap[];
   strats: StratWithRows[];
+  /** The planner's players (all of them, in planner order). */
+  players: Player[];
 }
 
 /** A row as the client sends it when creating a strat. */
 export interface NewStratRow {
   kind: StratRowKind;
+  /** Planner player the row belongs to; omitted or null = free text. */
+  playerId?: number | null;
   who: string;
   position: string;
   job: string;
@@ -121,78 +126,76 @@ function whoNames(who: string): string[] {
     .filter(Boolean);
 }
 
-/** Is this row taken by `me`? Only fixed-player rows can be "mine". */
+/**
+ * Is this row taken by `me`? A row linked to the planner player is, and so is
+ * a free-text player row that names them ("Yush / Daniel").
+ */
 export function isMyRow(
-  row: Pick<StratRow, 'kind' | 'who'>,
-  me: string | null
+  row: Pick<StratRow, 'kind' | 'who' | 'playerId'>,
+  me: Pick<Player, 'id' | 'name'> | null
 ): boolean {
   if (!me || row.kind !== 'player') return false;
-  return whoNames(row.who).includes(me.trim().toLowerCase());
-}
-
-export interface RosterEntry {
-  name: string;
-  color: StratColor;
+  if (row.playerId !== null) return row.playerId === me.id;
+  return whoNames(row.who).includes(me.name.trim().toLowerCase());
 }
 
 /**
- * The players the book knows about: every single name used on a fixed-player
- * row, most used first, with the colour it most recently had. Feeds the
- * "I am" picker, the name suggestions and the rows of a new strat.
+ * The players offered in the stratbook ("I am", name suggestions, the rows of
+ * a new strat): the planner's active players, in planner order.
  */
-export function getRoster(book: Stratbook): RosterEntry[] {
-  const seen = new Map<string, { entry: RosterEntry; count: number }>();
-  for (const strat of book.strats) {
-    for (const row of strat.rows) {
-      if (row.kind !== 'player') continue;
-      const names = row.who
-        .split('/')
-        .map(part => part.trim())
-        .filter(Boolean);
-      // "dimi / Toby" names two players but carries one colour: count the
-      // names, but only let single-name rows decide a player's colour
-      for (const name of names) {
-        const key = name.toLowerCase();
-        const known = seen.get(key);
-        if (known) {
-          known.count++;
-          if (names.length === 1 && known.entry.color === 'gray') {
-            known.entry.color = row.color;
-          }
-        } else {
-          seen.set(key, {
-            entry: { name, color: names.length === 1 ? row.color : 'gray' },
-            count: 1,
-          });
-        }
-      }
-    }
-  }
-  return [...seen.values()]
-    .sort((a, b) => b.count - a.count)
-    .map(item => item.entry);
+export function getRoster(book: Pick<Stratbook, 'players'>): Player[] {
+  return book.players.filter(player => player.isActive === 1);
 }
 
-/** The colour a known player usually has, or null for an unknown name. */
-export function colorForWho(
-  roster: RosterEntry[],
-  who: string
-): StratColor | null {
-  const [first] = whoNames(who);
-  if (!first) return null;
-  const match = roster.find(entry => entry.name.toLowerCase() === first);
-  return match && match.color !== 'gray' ? match.color : null;
+/** The planner player with exactly this name (case and spaces ignored). */
+export function findPlayerByName(
+  players: Player[],
+  name: string
+): Player | undefined {
+  const wanted = name.trim().toLowerCase();
+  if (!wanted) return undefined;
+  return players.find(player => player.name.trim().toLowerCase() === wanted);
 }
 
-/** Rows a brand-new strat starts with: the five most used players. */
-export function templateRows(roster: RosterEntry[]): NewStratRow[] {
-  return roster.slice(0, 5).map(entry => ({
-    kind: 'player',
-    who: entry.name,
-    position: '',
-    job: '',
-    color: entry.color,
-  }));
+/** `book` with every linked row showing its player's current name and colour. */
+export function resolveBook(book: Stratbook): Stratbook {
+  return {
+    ...book,
+    strats: book.strats.map(strat => ({
+      ...strat,
+      rows: resolveRows(strat.rows, book.players),
+    })),
+  };
+}
+
+/**
+ * Rows as they are shown: a row linked to a planner player takes that
+ * player's current name and colour, so renaming someone in the planner
+ * renames them in every strat. Unlinked rows keep their own text and colour.
+ */
+export function resolveRows<
+  T extends Pick<StratRow, 'playerId' | 'who' | 'color'>,
+>(rows: T[], players: Player[]): T[] {
+  const byId = new Map(players.map(player => [player.id, player]));
+  return rows.map(row => {
+    const player = row.playerId === null ? undefined : byId.get(row.playerId);
+    return player ? { ...row, who: player.name, color: player.color } : row;
+  });
+}
+
+/** Rows a brand-new strat starts with: the first five active players. */
+export function templateRows(roster: Player[]): NewStratRow[] {
+  return roster
+    .filter(player => player.role === 'player')
+    .slice(0, 5)
+    .map(player => ({
+      kind: 'player',
+      playerId: player.id,
+      who: player.name,
+      position: '',
+      job: '',
+      color: player.color,
+    }));
 }
 
 export function stratsFor(

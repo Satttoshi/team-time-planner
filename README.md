@@ -42,6 +42,8 @@ npm run db:studio          # browse the DB with Drizzle Studio
 
 To import strats from Google-Sheets CSV exports, put them in `.dump/` (gitignored) and run `npx tsx scripts/import-stratbook.ts` (`--replace` re-imports maps that already have strats, `--list` shows what is stored).
 
+Players in the stratbook are the planner's players: type a player's name on a row and it is linked to them, so it follows renames and shares one marker colour. After an import, `npx tsx scripts/link-stratbook-players.ts Nick=PlannerName …` links the rows that use sheet nicknames.
+
 ## Scripts
 
 | Command                 | Description                                      |

@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { chain, type ChainCall } from '@/test-utils/mockDb';
-import { type Strat } from '@/lib/db/schema';
-import { makeStrat, makeStratMap, makeStratRow } from '@/test-utils/factories';
+import { type Strat, type StratColor } from '@/lib/db/schema';
+import {
+  makePlayer,
+  makeStrat,
+  makeStratMap,
+  makeStratRow,
+} from '@/test-utils/factories';
 
 const db = vi.hoisted(() => ({
   select: vi.fn(),
@@ -30,6 +35,8 @@ import {
   updateStratRowField,
   deleteStratRow,
   reorderStratRows,
+  linkStratRow,
+  setPlayerColor,
   addStratPicture,
   renameStratPicture,
   deleteStratPicture,
@@ -97,6 +104,7 @@ describe('getStratbook', () => {
     const book = await getStratbook();
 
     expect(book.maps).toEqual([map]);
+    expect(book.players).toEqual([]);
     expect(book.strats).toEqual([
       { ...first, rows: [rowA, rowC], pictures: [] },
       {
@@ -107,6 +115,39 @@ describe('getStratbook', () => {
           { id: 8, title: 'Smoke' },
         ],
       },
+    ]);
+  });
+
+  it('returns the planner players and shows their name and colour on linked rows', async () => {
+    const anna = makePlayer({ id: 5, name: 'Anna', color: 'teal' });
+    const benched = makePlayer({ id: 6, name: 'Benched', isActive: 0 });
+    const linked = makeStratRow({
+      id: 1,
+      stratId: 10,
+      playerId: 5,
+      who: 'old name',
+      color: 'gray',
+    });
+    const free = makeStratRow({ id: 2, stratId: 10, who: 'Anna / Ben' });
+    const orphan = makeStratRow({
+      id: 3,
+      stratId: 10,
+      playerId: 99,
+      who: 'Gone',
+    });
+    next(db.select, []);
+    next(db.select, [stratRecord({ id: 10 })]);
+    next(db.select, [linked, free, orphan]);
+    next(db.select, []);
+    next(db.select, [anna, benched]);
+
+    const book = await getStratbook();
+
+    expect(book.players).toEqual([anna, benched]);
+    expect(book.strats[0].rows).toEqual([
+      { ...linked, who: 'Anna', color: 'teal' },
+      free,
+      orphan,
     ]);
   });
 
@@ -285,7 +326,14 @@ describe('createStrat', () => {
 
   it('inserts the template rows in order and returns them sorted', async () => {
     const template: NewStratRow[] = [
-      { kind: 'player', who: 'Yush', position: '', job: '', color: 'green' },
+      {
+        kind: 'player',
+        playerId: 7,
+        who: 'Yush',
+        position: '',
+        job: '',
+        color: 'green',
+      },
       { kind: 'spawn', who: '1st', position: 'A', job: 'go', color: 'gray' },
     ];
     const second = makeStratRow({ id: 2, stratId: 42, sortOrder: 2 });
@@ -298,7 +346,8 @@ describe('createStrat', () => {
 
     expect(arg(rowCalls, 'values')).toEqual([
       { ...template[0], stratId: 42, sortOrder: 1 },
-      { ...template[1], stratId: 42, sortOrder: 2 },
+      // a row without a player is stored as free text
+      { ...template[1], playerId: null, stratId: 42, sortOrder: 2 },
     ]);
     expect(strat.rows).toEqual([first, second]);
   });
@@ -449,6 +498,78 @@ describe('updateStratRowField', () => {
 
     await expect(updateStratRowField(3, 'job', 'x')).rejects.toThrow(
       'Failed to save the row'
+    );
+  });
+});
+
+describe('linkStratRow', () => {
+  it('writes only the player of the row', async () => {
+    const calls = next(db.update);
+
+    await linkStratRow(3, 7);
+
+    expect(db.update).toHaveBeenCalledTimes(1);
+    expect(arg(calls, 'set')).toEqual({
+      playerId: 7,
+      updatedAt: expect.any(Date),
+    });
+  });
+
+  it('unlinks with null', async () => {
+    const calls = next(db.update);
+
+    await linkStratRow(3, null);
+
+    expect(arg(calls, 'set')).toEqual({
+      playerId: null,
+      updatedAt: expect.any(Date),
+    });
+  });
+
+  it('refuses a player id that is not a whole number', async () => {
+    await expect(linkStratRow(3, 1.5)).rejects.toThrow('Unknown player');
+    await expect(linkStratRow(3, Number.NaN)).rejects.toThrow('Unknown player');
+    expect(db.update).not.toHaveBeenCalled();
+  });
+
+  it('wraps database errors', async () => {
+    db.update.mockImplementation(() => {
+      throw new Error('boom');
+    });
+
+    await expect(linkStratRow(3, 7)).rejects.toThrow(
+      'Failed to save the change'
+    );
+  });
+});
+
+describe('setPlayerColor', () => {
+  it('writes only the colour of the player', async () => {
+    const calls = next(db.update);
+
+    await setPlayerColor(7, 'teal');
+
+    expect(db.update).toHaveBeenCalledTimes(1);
+    expect(arg(calls, 'set')).toEqual({ color: 'teal' });
+  });
+
+  it('refuses a colour that is not a known key', async () => {
+    // what an untrusted client could send past the type
+    const untrusted: StratColor = JSON.parse('"#ff0000"');
+
+    await expect(setPlayerColor(7, untrusted)).rejects.toThrow(
+      'Unknown colour'
+    );
+    expect(db.update).not.toHaveBeenCalled();
+  });
+
+  it('wraps database errors', async () => {
+    db.update.mockImplementation(() => {
+      throw new Error('boom');
+    });
+
+    await expect(setPlayerColor(7, 'teal')).rejects.toThrow(
+      'Failed to save the colour'
     );
   });
 });

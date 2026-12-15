@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
+  makePlayer,
   makeStrat,
   makeStratbook,
   makeStratMap,
@@ -43,13 +44,33 @@ const strat = makeStrat({
   name: 'Bravo',
   rows: [yush, newcomer, spawn],
 });
-// another strat gives Toby a usual colour (yellow)
 const other = makeStrat({
   id: 12,
   mapId: 1,
   rows: [makeStratRow({ id: 200, stratId: 12, who: 'Toby', color: 'yellow' })],
 });
-const book = makeStratbook({ maps: [map], strats: [strat, other] });
+// the planner's players: only these can be linked to a row
+const tobi = makePlayer({ id: 1, name: 'Tobi', color: 'yellow' });
+const benched = makePlayer({ id: 2, name: 'Benched', isActive: 0 });
+const book = makeStratbook({
+  maps: [map],
+  strats: [strat, other],
+  players: [tobi, benched],
+});
+// a strat whose first row is linked to the planner player Tobi
+const linked = makeStratRow({
+  id: 300,
+  stratId: 13,
+  playerId: 1,
+  who: 'Tobi',
+  color: 'yellow',
+});
+const linkedStrat = makeStrat({ id: 13, mapId: 1, rows: [linked] });
+
+function renderRows() {
+  provider.useStratbookContext.mockReturnValue(buildStratbookContext({ book }));
+  return render(<StratRows strat={strat} />);
+}
 
 function setup(
   shown: StratWithRows = strat,
@@ -117,21 +138,90 @@ describe('StratRows cells', () => {
     expect(context.flush).toHaveBeenCalledTimes(3);
   });
 
-  it('gives a known player their usual colour when the name cell is left', () => {
+  it('links a row to the planner player whose exact name is typed', () => {
+    const context = setup();
+
+    fireEvent.change(screen.getByLabelText('Who (row 2)'), {
+      target: { value: 'tobi' },
+    });
+
+    expect(context.setRowPlayer).toHaveBeenCalledWith(101, tobi);
+    // the player's name is used, not the typed spelling
+    expect(context.setRowField).not.toHaveBeenCalled();
+  });
+
+  it('keeps other text as free text without linking', () => {
+    const context = setup();
+
+    fireEvent.change(screen.getByLabelText('Who (row 2)'), {
+      target: { value: 'Tobi / Yush' },
+    });
+
+    expect(context.setRowPlayer).not.toHaveBeenCalled();
+    expect(context.setRowField).toHaveBeenCalledWith(101, 'who', 'Tobi / Yush');
+  });
+
+  it('does not link while a space is being typed after the name', () => {
+    const context = setup();
+
+    fireEvent.change(screen.getByLabelText('Who (row 2)'), {
+      target: { value: 'Tobi ' },
+    });
+
+    expect(context.setRowPlayer).not.toHaveBeenCalled();
+    expect(context.setRowField).toHaveBeenCalledWith(101, 'who', 'Tobi ');
+  });
+
+  it('never links a spawn row or an inactive player', () => {
+    const context = setup();
+
+    fireEvent.change(screen.getByLabelText('Who (row 3)'), {
+      target: { value: 'Tobi' },
+    });
+    fireEvent.change(screen.getByLabelText('Who (row 2)'), {
+      target: { value: 'Benched' },
+    });
+
+    expect(context.setRowPlayer).not.toHaveBeenCalled();
+    expect(context.setRowField).toHaveBeenCalledWith(102, 'who', 'Tobi');
+    expect(context.setRowField).toHaveBeenCalledWith(101, 'who', 'Benched');
+  });
+
+  it('unlinks a linked row when its name is edited into something else', () => {
+    const context = setup(linkedStrat);
+
+    fireEvent.change(screen.getByLabelText('Who (row 1)'), {
+      target: { value: 'Tobi / Yush' },
+    });
+
+    expect(context.setRowPlayer).toHaveBeenCalledWith(300, null);
+    expect(context.setRowField).toHaveBeenCalledWith(300, 'who', 'Tobi / Yush');
+  });
+
+  it('shows a ring on the name while the link is being saved', () => {
+    setup(linkedStrat, { pendingKeys: new Set(['row:300:playerId']) });
+
+    expect(screen.getByLabelText('Who (row 1)').className).toContain('ring');
+  });
+
+  it('only saves when the name cell is left, without touching the colour', () => {
     const context = setup();
 
     fireEvent.blur(screen.getByLabelText('Who (row 2)'));
 
-    expect(context.setRowField).toHaveBeenCalledWith(101, 'color', 'yellow');
+    expect(context.flush).toHaveBeenCalledTimes(1);
+    expect(context.setRowField).not.toHaveBeenCalled();
+    expect(context.setPlayerColor).not.toHaveBeenCalled();
   });
 
-  it('keeps a colour that was chosen, and never colours spawn rows by name', () => {
-    const context = setup();
+  it('suggests the active planner players as names', () => {
+    const { container } = renderRows();
 
-    fireEvent.blur(screen.getByLabelText('Who (row 1)')); // already green
-    fireEvent.blur(screen.getByLabelText('Who (row 3)')); // spawn slot
-
-    expect(context.setRowField).not.toHaveBeenCalled();
+    expect(
+      [...container.querySelectorAll('datalist option')].map(option =>
+        option.getAttribute('value')
+      )
+    ).toEqual(['Tobi']);
   });
 
   it('suggests roster names only on fixed-player rows', () => {
@@ -142,7 +232,7 @@ describe('StratRows cells', () => {
   });
 
   it('marks the row of the selected player as "You"', () => {
-    setup(strat, { me: 'yush' });
+    setup(strat, { me: makePlayer({ name: 'yush' }) });
 
     expect(screen.getAllByText('You')).toHaveLength(1);
     expect(screen.getByText('You:')).toBeInTheDocument();
@@ -237,6 +327,22 @@ describe('StratRows row options', () => {
     await waitFor(() => {
       expect(context.setRowField).toHaveBeenCalledWith(100, 'color', 'purple');
     });
+    expect(context.setPlayerColor).not.toHaveBeenCalled();
+  });
+
+  it('changes the colour of a linked row on its player, for every strat', async () => {
+    const context = setup(linkedStrat);
+
+    const user = await openRowMenu('Tobi');
+    expect(
+      screen.getByRole('group', { name: 'Colour of Tobi in every strat' })
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'purple' }));
+
+    await waitFor(() => {
+      expect(context.setPlayerColor).toHaveBeenCalledWith(1, 'purple');
+    });
+    expect(context.setRowField).not.toHaveBeenCalled();
   });
 
   it('moves a row up and down', async () => {
@@ -355,11 +461,14 @@ describe('StratRows adding rows', () => {
     ).toBeInTheDocument();
   });
 
-  it('still works before the book is loaded (no name suggestions yet)', () => {
+  it('still works before the book is loaded (nobody to link to yet)', () => {
     const context = setup(strat, { book: null });
 
-    fireEvent.blur(screen.getByLabelText('Who (row 2)'));
+    fireEvent.change(screen.getByLabelText('Who (row 2)'), {
+      target: { value: 'Tobi' },
+    });
 
-    expect(context.setRowField).not.toHaveBeenCalled();
+    expect(context.setRowPlayer).not.toHaveBeenCalled();
+    expect(context.setRowField).toHaveBeenCalledWith(101, 'who', 'Tobi');
   });
 });
