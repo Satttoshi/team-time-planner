@@ -25,7 +25,7 @@ export function makeStratbookContext(
     setRowField: vi.fn(),
     addStrat: vi.fn(async () => undefined),
     removeStrat: vi.fn(async () => undefined),
-    moveStrat: vi.fn(),
+    sortStrats: vi.fn(),
     addRow: vi.fn(async () => undefined),
     removeRow: vi.fn(async () => undefined),
     moveRow: vi.fn(),

@@ -4,7 +4,25 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
-import { PlusIcon } from '@radix-ui/react-icons';
+import { DragHandleDots2Icon, PlusIcon } from '@radix-ui/react-icons';
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  rectSortingStrategy,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { type StratMap, type StratSide } from '@/lib/db/schema';
 import {
   getStratType,
@@ -37,9 +55,29 @@ export function StratCard({
 }) {
   const { me } = useStratbookContext();
   const pictureCount = strat.pictures.length;
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: strat.id });
 
   return (
-    <article className="bg-surface border-border hover:border-primary focus-within:border-primary relative flex flex-col gap-2.5 rounded-lg border p-4 transition-colors">
+    <article
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      // The whole card can be dragged with mouse or finger; keyboard users
+      // use the grip button (the card itself stays a plain link).
+      onPointerDown={event => listeners?.onPointerDown?.(event)}
+      onTouchStart={event => listeners?.onTouchStart?.(event)}
+      className={clsx(
+        'bg-surface border-border hover:border-primary focus-within:border-primary relative flex flex-col gap-2.5 rounded-lg border p-4 transition-colors',
+        isDragging && 'border-primary z-20 cursor-grabbing opacity-90 shadow-xl'
+      )}
+    >
       <div className="flex items-center gap-2.5">
         <span
           aria-hidden="true"
@@ -54,12 +92,24 @@ export function StratCard({
           {/* the name is the real link; its hit area covers the whole card */}
           <Link
             href={href}
+            draggable={false}
             className="after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none"
           >
             {strat.name || 'Untitled strat'}
           </Link>
         </h4>
         <TypeBadge type={getStratType(strat.rows)} />
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-label={`Reorder ${strat.name || 'strat'}`}
+          title="Drag to reorder"
+          className="text-foreground-muted hover:text-foreground focus-visible:ring-ring relative z-10 -mr-2 flex h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded focus-visible:ring-2 focus-visible:outline-none"
+        >
+          <DragHandleDots2Icon aria-hidden="true" />
+        </button>
       </div>
 
       {strat.rows.length > 0 && (
@@ -219,6 +269,78 @@ function Legend() {
   );
 }
 
+/* v8 ignore next -- only runs at the end of a real drag */
+const swallowClick = (event: MouseEvent) => event.preventDefault();
+
+/** The cards of one side; drag a card to change the order for everyone. */
+function SortableStrats({
+  map,
+  list,
+}: {
+  map: StratMap;
+  list: StratWithRows[];
+}) {
+  const { sortStrats } = useStratbookContext();
+  const sensors = useSensors(
+    // a few pixels of movement start a drag, so a plain click still opens
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    // touch: press and hold, so swiping still scrolls the page
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 250, tolerance: 8 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+  const ids = list.map(strat => strat.id);
+
+  /* v8 ignore start -- dnd-kit drags cannot be simulated in jsdom; covered
+     by manual testing (same as PlayerOrderSection) */
+  // Dropping a card releases the mouse over its own link. dnd-kit keeps that
+  // click from React but not from the browser, which would follow the link.
+  const handleDragStart = () => {
+    document.addEventListener('click', swallowClick, { capture: true });
+  };
+  const releaseClick = () => {
+    // after the click that ends the drag (if any) has been dispatched
+    setTimeout(() => {
+      document.removeEventListener('click', swallowClick, { capture: true });
+    }, 0);
+  };
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    releaseClick();
+    if (!over || active.id === over.id) return;
+    const from = ids.indexOf(Number(active.id));
+    const to = ids.indexOf(Number(over.id));
+    if (from < 0 || to < 0) return;
+    sortStrats(arrayMove(ids, from, to));
+  };
+  /* v8 ignore stop */
+
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onDragCancel={releaseClick}
+    >
+      <SortableContext items={ids} strategy={rectSortingStrategy}>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(420px,100%),1fr))] gap-4">
+          {list.map((strat, index) => (
+            <StratCard
+              key={strat.id}
+              strat={strat}
+              number={index + 1}
+              href={`/stratbook/${map.slug}/${strat.id}`}
+            />
+          ))}
+        </div>
+      </SortableContext>
+    </DndContext>
+  );
+}
+
 export function MapNotFound({ slug }: { slug: string }) {
   return (
     <main className="flex flex-col items-start gap-3 p-6">
@@ -249,7 +371,8 @@ export function MapOverview({ slug }: { slug: string }) {
         <div className="text-foreground-secondary flex flex-wrap items-center gap-4 text-sm">
           <Legend />
           <span>
-            {total} {total === 1 ? 'strat' : 'strats'} · click one for details
+            {total} {total === 1 ? 'strat' : 'strats'} · click to open, drag to
+            reorder
           </span>
         </div>
       </div>
@@ -278,16 +401,7 @@ export function MapOverview({ slug }: { slug: string }) {
                   No strats for this side yet.
                 </p>
               )}
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(420px,100%),1fr))] gap-4">
-                {list.map((strat, index) => (
-                  <StratCard
-                    key={strat.id}
-                    strat={strat}
-                    number={index + 1}
-                    href={`/stratbook/${map.slug}/${strat.id}`}
-                  />
-                ))}
-              </div>
+              <SortableStrats map={map} list={list} />
             </section>
           );
         })}

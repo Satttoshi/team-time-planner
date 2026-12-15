@@ -492,10 +492,10 @@ describe('useStratbook: strats', () => {
     expect(hook.result.current.saveError).not.toBeNull();
   });
 
-  it('moves a strat among those of its side and sends the whole map order', async () => {
+  it('sorts the strats of one side and sends the whole map order', async () => {
     const hook = await setup();
 
-    act(() => hook.result.current.moveStrat(11, -1));
+    act(() => hook.result.current.sortStrats([11, 10]));
     await tick();
 
     // 11 and 10 swap places; the CT strat between them and map 2 stay put
@@ -503,14 +503,12 @@ describe('useStratbook: strats', () => {
     expect(actions.reorderStrats).toHaveBeenCalledExactlyOnceWith([11, 12, 10]);
   });
 
-  it('does nothing when a strat is already first or last of its side', async () => {
+  it('ignores an order that is empty or starts with an unknown strat', async () => {
     const hook = await setup();
 
     act(() => {
-      hook.result.current.moveStrat(10, -1);
-      hook.result.current.moveStrat(11, 1);
-      hook.result.current.moveStrat(12, 1); // the only CT strat
-      hook.result.current.moveStrat(999, 1);
+      hook.result.current.sortStrats([]);
+      hook.result.current.sortStrats([999, 10]);
     });
     await tick();
 

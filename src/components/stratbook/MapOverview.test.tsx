@@ -97,11 +97,38 @@ describe('MapOverview', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('gives every card a grip to reorder it, and keeps the link undraggable', () => {
+    renderWithStratbook(<MapOverview slug="nuke" />, { book: nukeBook() });
+
+    expect(
+      screen.getByRole('button', { name: 'Reorder Default' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Reorder Outside rush' })
+    ).toBeInTheDocument();
+    // a native link drag would fight the card drag
+    expect(screen.getByRole('link', { name: 'Default' })).toHaveAttribute(
+      'draggable',
+      'false'
+    );
+  });
+
+  it('opens a strat on a plain click of its card link', () => {
+    renderWithStratbook(<MapOverview slug="nuke" />, { book: nukeBook() });
+
+    expect(screen.getByRole('link', { name: 'Default' })).toHaveAttribute(
+      'href',
+      '/stratbook/nuke/11'
+    );
+  });
+
   it('shows the map with its strats only, counted per side and in total', () => {
     renderWithStratbook(<MapOverview slug="nuke" />, { book: nukeBook() });
 
     expect(screen.getByRole('heading', { name: 'Nuke' })).toBeInTheDocument();
-    expect(screen.getByText(/^3 strats · click one/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/^3 strats · click to open, drag to reorder/)
+    ).toBeInTheDocument();
     expect(screen.getByText('2 strats')).toBeInTheDocument();
     expect(screen.getByText('1 strat')).toBeInTheDocument();
     expect(

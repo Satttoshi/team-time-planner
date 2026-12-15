@@ -346,43 +346,17 @@ describe('StratDetail strat options', () => {
     });
   });
 
-  it('moves the strat earlier and later within its side', async () => {
-    const context = setup(11);
-
-    let user = await openStratMenu();
-    await user.click(screen.getByRole('menuitem', { name: /Move earlier/ }));
-    await waitFor(() => {
-      expect(context.moveStrat).toHaveBeenCalledWith(11, -1);
-    });
-
-    user = await openStratMenu();
-    await user.click(screen.getByRole('menuitem', { name: /Move later/ }));
-    await waitFor(() => {
-      expect(context.moveStrat).toHaveBeenCalledWith(11, 1);
-    });
-  });
-
-  it('cannot move the first strat of a side earlier', async () => {
-    setup(10);
+  it('leaves reordering to the overview: no move items in the menu', async () => {
+    setup(11);
 
     await openStratMenu();
 
     expect(
-      screen.getByRole('menuitem', { name: /Move earlier/ })
-    ).toHaveAttribute('aria-disabled', 'true');
+      screen.queryByRole('menuitem', { name: /Move/ })
+    ).not.toBeInTheDocument();
     expect(
-      screen.getByRole('menuitem', { name: /Move later/ })
-    ).not.toHaveAttribute('aria-disabled');
-  });
-
-  it('cannot move the last strat of a side later', async () => {
-    setup(13);
-
-    await openStratMenu();
-
-    expect(
-      screen.getByRole('menuitem', { name: /Move later/ })
-    ).toHaveAttribute('aria-disabled', 'true');
+      screen.getByRole('menuitem', { name: /Delete strat/ })
+    ).toBeInTheDocument();
   });
 
   it('deletes only after a second, explicit confirmation', async () => {

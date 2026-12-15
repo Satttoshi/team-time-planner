@@ -300,25 +300,22 @@ export function useStratbook() {
     [mutate]
   );
 
-  /** Moves a strat one place among the strats of its map and side. */
-  const moveStrat = useCallback(
-    (stratId: number, direction: -1 | 1) => {
-      const current = bookRef.current;
-      const strat = current?.strats.find(item => item.id === stratId);
-      if (!current || !strat) return;
-      const siblings = current.strats
-        .filter(item => item.mapId === strat.mapId && item.side === strat.side)
-        .map(item => item.id);
-      const order = moveInList(siblings, stratId, direction);
-      if (order === siblings) return;
+  /**
+   * Puts the strats of one map and side into `order` (their ids, as dragged
+   * on the overview). The other side's strats keep their place.
+   */
+  const sortStrats = useCallback(
+    (order: number[]) => {
+      const first = bookRef.current?.strats.find(item => item.id === order[0]);
+      if (!first) return;
       void mutate(
         latest => ({ ...latest, strats: sortByIds(latest.strats, order) }),
-        () => {
-          const all = bookRef.current?.strats ?? [];
-          return reorderStrats(
-            all.filter(item => item.mapId === strat.mapId).map(item => item.id)
-          );
-        }
+        () =>
+          reorderStrats(
+            (bookRef.current?.strats ?? [])
+              .filter(item => item.mapId === first.mapId)
+              .map(item => item.id)
+          )
       );
     },
     [mutate]
@@ -457,7 +454,7 @@ export function useStratbook() {
     setRowField,
     addStrat,
     removeStrat,
-    moveStrat,
+    sortStrats,
     addRow,
     removeRow,
     moveRow,

@@ -6,8 +6,6 @@ import { useRouter } from 'next/navigation';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { clsx } from 'clsx';
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
   ChevronLeftIcon,
   DotsHorizontalIcon,
   TrashIcon,
@@ -110,16 +108,12 @@ function NoteField({ strat }: { strat: StratWithRows }) {
 
 function StratMenu({
   strat,
-  canMoveUp,
-  canMoveDown,
   onDelete,
 }: {
   strat: StratWithRows;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
   onDelete: () => void;
 }) {
-  const { setStratField, moveStrat } = useStratbookContext();
+  const { setStratField } = useStratbookContext();
   const otherSide = strat.side === 'T' ? 'CT' : 'T';
 
   return (
@@ -144,20 +138,6 @@ function StratMenu({
             onSelect={() => setStratField(strat.id, 'side', otherSide)}
           >
             <UpdateIcon aria-hidden="true" /> Switch to {otherSide} side
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            className={menuItem}
-            disabled={!canMoveUp}
-            onSelect={() => moveStrat(strat.id, -1)}
-          >
-            <ArrowUpIcon aria-hidden="true" /> Move earlier
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            className={menuItem}
-            disabled={!canMoveDown}
-            onSelect={() => moveStrat(strat.id, 1)}
-          >
-            <ArrowDownIcon aria-hidden="true" /> Move later
           </DropdownMenu.Item>
           <DropdownMenu.Separator className="bg-border my-1.5 h-px" />
           <DropdownMenu.Item
@@ -240,12 +220,7 @@ export function StratDetail({
               </Link>
             </>
           )}
-          <StratMenu
-            strat={strat}
-            canMoveUp={sideIndex > 0}
-            canMoveDown={sideIndex < sameSide.length - 1}
-            onDelete={() => setConfirmDelete(true)}
-          />
+          <StratMenu strat={strat} onDelete={() => setConfirmDelete(true)} />
         </div>
       </div>
 
