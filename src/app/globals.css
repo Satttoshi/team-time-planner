@@ -48,8 +48,10 @@
   /* Stratbook: "that's me" row highlight and note cards */
   --color-highlight-t: #3d2c0e; /* my row on a T strat (amber tint) */
   --color-highlight-ct: #16324a; /* my row on a CT strat (blue tint) */
-  --color-note: #fcd34d;
+  --color-note: #fcd34d; /* note on a T strat (amber) */
   --color-note-bg: #2b2410;
+  --color-note-ct: #85cee4; /* note on a CT strat (light blue) */
+  --color-note-ct-bg: #0f2a3d;
   /* Stratbook: who-markers (stored as keys in strat_rows.color) */
   --color-marker-gray: #a8b2c3;
   --color-marker-green: #3fb565;
@@ -102,6 +104,8 @@
     --color-highlight-ct: #dff1f8;
     --color-note: #92400e;
     --color-note-bg: #fef3c7;
+    --color-note-ct: #0b5573;
+    --color-note-ct-bg: #d6ecf7;
     --color-marker-gray: #8a94a6;
     --color-marker-green: #2e9e4f;
     --color-marker-yellow: #d9bf0c;

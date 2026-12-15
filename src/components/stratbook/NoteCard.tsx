@@ -1,17 +1,38 @@
 import { clsx } from 'clsx';
+import { type StratSide } from '@/lib/db/schema';
 import { linkLabel, splitLinks } from '@/lib/stratbook';
+
+/** The note is tinted in the colour of the strat's side, like the highlight. */
+const NOTE_BG: Record<StratSide, string> = {
+  T: 'bg-note-bg',
+  CT: 'bg-note-ct-bg',
+};
+const NOTE_LABEL: Record<StratSide, string> = {
+  T: 'text-note',
+  CT: 'text-note-ct',
+};
 
 /** A strat's note as a prose block; http(s) links become real links. */
 export function NoteCard({
   text,
+  side,
   large = false,
 }: {
   text: string;
+  side: StratSide;
   large?: boolean;
 }) {
   return (
-    <div className="bg-note-bg relative z-10 rounded-md px-3 py-2">
-      <p className="text-note text-xs font-semibold tracking-wide uppercase">
+    <div
+      data-side={side}
+      className={clsx('relative z-10 rounded-md px-3 py-2', NOTE_BG[side])}
+    >
+      <p
+        className={clsx(
+          'text-xs font-semibold tracking-wide uppercase',
+          NOTE_LABEL[side]
+        )}
+      >
         Note
       </p>
       <p
