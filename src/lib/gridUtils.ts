@@ -3,6 +3,14 @@ import { type PlayerAvailability } from './actions';
 
 const DEFAULT_HOURS = ['19', '20', '21', '22', '23'];
 
+// Tie-break order for getBulkStatus: earlier entries win on equal counts.
+const STATUS_ORDER = [
+  'ready',
+  'uncertain',
+  'unready',
+  'unknown',
+] as const satisfies readonly AvailabilityStatus[];
+
 /**
  * Get all hours that have any data, ensuring we include default hours and additional hours
  */
@@ -69,14 +77,12 @@ export function getBulkStatus(
   let maxCount = 0;
   let mostFrequentStatus: AvailabilityStatus = 'unknown';
 
-  (Object.entries(statusCounts) as [AvailabilityStatus, number][]).forEach(
-    ([status, count]) => {
-      if (count > maxCount) {
-        maxCount = count;
-        mostFrequentStatus = status;
-      }
+  for (const status of STATUS_ORDER) {
+    if (statusCounts[status] > maxCount) {
+      maxCount = statusCounts[status];
+      mostFrequentStatus = status;
     }
-  );
+  }
 
   return mostFrequentStatus;
 }

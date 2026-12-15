@@ -45,10 +45,6 @@ describe('PlannerClient', () => {
       screen.getByRole('status', { name: 'Loading availability' })
     ).toBeInTheDocument();
     expect(screen.queryByTestId('swiper')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Match Plans/ })).toHaveAttribute(
-      'href',
-      '/match-planner'
-    );
 
     resolveLoad({ '2026-07-23': [] });
 
@@ -114,5 +110,15 @@ describe('PlannerClient', () => {
         expectedDates.join(',')
       );
     });
+  });
+
+  it('links to the stratbook', async () => {
+    render(<PlannerClient />);
+
+    expect(
+      screen.getByRole('link', { name: /Open the stratbook/ })
+    ).toHaveAttribute('href', '/stratbook');
+    // let the first poll settle so no state update lands after the test
+    await screen.findByTestId('swiper');
   });
 });

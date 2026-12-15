@@ -359,3 +359,62 @@ describe('addNewPlayer', () => {
     });
   });
 });
+
+describe('database failures', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fail = () => {
+      throw new Error('connection lost: postgres://user:secret@host/db');
+    };
+    db.select.mockImplementation(fail);
+    db.insert.mockImplementation(fail);
+    db.update.mockImplementation(fail);
+    db.delete.mockImplementation(fail);
+  });
+
+  // Exact-message equality: the driver error (which can carry connection
+  // details) must never reach the client, only the generic message.
+  it.each([
+    ['createPlayer', () => createPlayer('Neo'), 'Failed to create player'],
+    [
+      'updateBulkAvailabilityStatus',
+      () => updateBulkAvailabilityStatus(1, '2026-07-23', ['19'], 'ready'),
+      'Failed to update bulk availability status',
+    ],
+    [
+      'seedPlayersIfNeeded',
+      () => seedPlayersIfNeeded(),
+      'Failed to seed players',
+    ],
+    [
+      'getPlayerAvailabilityForDate',
+      () => getPlayerAvailabilityForDate('2026-07-23'),
+      'Failed to fetch player availability',
+    ],
+    [
+      'getAllPlayerAvailabilityForDates',
+      () => getAllPlayerAvailabilityForDates(['2026-07-23']),
+      'Failed to fetch player availability for dates',
+    ],
+    [
+      'updatePlayerDetails',
+      () => updatePlayerDetails(1, 'Neo', 'coach'),
+      'Failed to update player details',
+    ],
+    ['addNewPlayer', () => addNewPlayer('Neo'), 'Failed to add new player'],
+  ])(
+    '%s replaces the driver error with a generic one',
+    async (_name, run, message) => {
+      await expect(run()).rejects.toThrow(new Error(message));
+    }
+  );
+
+  it('does not write a partial roster when seeding fails on the first insert', async () => {
+    db.select.mockImplementation(() => chain([]));
+
+    await expect(seedPlayersIfNeeded()).rejects.toThrow(
+      new Error('Failed to seed players')
+    );
+    expect(db.insert).toHaveBeenCalledTimes(1);
+  });
+});

@@ -5,9 +5,7 @@ import {
   timestamp,
   jsonb,
   integer,
-  uuid,
 } from 'drizzle-orm/pg-core';
-import type { JSONContent } from '@tiptap/react';
 
 export const players = pgTable('players', {
   id: serial('id').primaryKey(),
@@ -33,26 +31,88 @@ export const availability = pgTable('availability', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
-export const matchDocuments = pgTable('match_documents', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  title: text('title').notNull().default('Untitled match plan'),
-  content: jsonb('content').notNull().default('{}').$type<JSONContent>(), // Tiptap JSON document
-  matchDate: timestamp('match_date', { withTimezone: true })
-    .notNull()
-    .defaultNow(), // when the FACEIT match takes place
-  version: integer('version').notNull().default(0), // optimistic concurrency counter
-  presence: jsonb('presence')
-    .notNull()
-    .default('{}')
-    .$type<Record<string, string>>(), // { "<clientId>": "<ISO timestamp>" }
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
-
 export type Player = typeof players.$inferSelect;
-
-export type MatchDocument = typeof matchDocuments.$inferSelect;
 
 export type Availability = typeof availability.$inferSelect;
 
 export type AvailabilityStatus = 'ready' | 'uncertain' | 'unready' | 'unknown';
+
+// ---------- Stratbook ----------
+
+export const STRAT_SIDES = ['T', 'CT'] as const;
+export type StratSide = (typeof STRAT_SIDES)[number];
+
+export const STRAT_ROW_KINDS = ['player', 'spawn'] as const;
+// 'player' = a fixed player takes the row, 'spawn' = whoever gets the spawn
+export type StratRowKind = (typeof STRAT_ROW_KINDS)[number];
+
+// Marker colours are stored as keys; the values live in globals.css
+// (`--color-marker-*`) so each has a light and a dark variant.
+export const STRAT_COLORS = [
+  'gray',
+  'green',
+  'yellow',
+  'orange',
+  'purple',
+  'blue',
+  'pink',
+  'red',
+  'teal',
+] as const;
+export type StratColor = (typeof STRAT_COLORS)[number];
+
+export const stratMaps = pgTable('strat_maps', {
+  id: serial('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  sortOrder: integer('sort_order').notNull().default(1),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const strats = pgTable('strats', {
+  id: serial('id').primaryKey(),
+  mapId: integer('map_id')
+    .notNull()
+    .references(() => stratMaps.id, { onDelete: 'cascade' }),
+  side: text('side', { enum: STRAT_SIDES }).notNull(),
+  name: text('name').notNull(),
+  note: text('note').notNull().default(''),
+  sortOrder: integer('sort_order').notNull().default(1),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// One row per player/spawn slot. Rows are their own table (instead of a jsonb
+// array on `strats`) so that editing one cell is a single-column UPDATE: two
+// people editing different cells of the same strat never erase each other.
+export const stratRows = pgTable('strat_rows', {
+  id: serial('id').primaryKey(),
+  stratId: integer('strat_id')
+    .notNull()
+    .references(() => strats.id, { onDelete: 'cascade' }),
+  kind: text('kind', { enum: STRAT_ROW_KINDS }).notNull().default('player'),
+  who: text('who').notNull().default(''),
+  position: text('position').notNull().default(''),
+  job: text('job').notNull().default(''),
+  color: text('color', { enum: STRAT_COLORS }).notNull().default('gray'),
+  sortOrder: integer('sort_order').notNull().default(1),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// Pictures are stored inline (base64) and served by
+// src/app/stratbook/pictures/[id]/route.ts; the client downsizes them first.
+export const stratPictures = pgTable('strat_pictures', {
+  id: serial('id').primaryKey(),
+  stratId: integer('strat_id')
+    .notNull()
+    .references(() => strats.id, { onDelete: 'cascade' }),
+  title: text('title').notNull().default(''),
+  mimeType: text('mime_type').notNull(),
+  data: text('data').notNull(), // base64, without the data: prefix
+  sortOrder: integer('sort_order').notNull().default(1),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export type StratMap = typeof stratMaps.$inferSelect;
+export type Strat = typeof strats.$inferSelect;
+export type StratRow = typeof stratRows.$inferSelect;
+export type StratPicture = typeof stratPictures.$inferSelect;

@@ -9,11 +9,6 @@ import {
   isToday,
   getCurrentDayIndex,
   findPlayDayOpportunities,
-  formatMatchDate,
-  toMatchDateInputValue,
-  matchDateInputToIso,
-  defaultMatchDateInputValue,
-  MATCH_TIME_ZONE,
 } from './dateUtils';
 
 const d = (iso: string) => Temporal.PlainDate.from(iso);
@@ -249,63 +244,5 @@ describe('findPlayDayOpportunities', () => {
     expect(result).toHaveLength(2);
     expect(result[0]).toMatchObject({ startHour: 16, endHour: 17 });
     expect(result[1]).toMatchObject({ startHour: 19, endHour: 21 });
-  });
-});
-
-describe('match date helpers (CET wall-clock)', () => {
-  it('formats a match date in Europe/Berlin regardless of local zone (summer, UTC+2)', () => {
-    expect(formatMatchDate(new Date('2026-07-23T18:30:00Z'))).toBe(
-      '23. July 2026 20:30 CET'
-    );
-  });
-
-  it('formats a match date in winter (UTC+1)', () => {
-    expect(formatMatchDate(new Date('2026-01-15T19:00:00Z'))).toBe(
-      '15. January 2026 20:00 CET'
-    );
-  });
-
-  it('rounds the datetime-local input value down to the nearest quarter hour', () => {
-    // 18:07 UTC = 20:07 Berlin -> 20:00
-    expect(toMatchDateInputValue(new Date('2026-07-23T18:07:00Z'))).toBe(
-      '2026-07-23T20:00'
-    );
-  });
-
-  it('rounds the datetime-local input value up to the nearest quarter hour', () => {
-    // 18:08 UTC = 20:08 Berlin -> 20:15
-    expect(toMatchDateInputValue(new Date('2026-07-23T18:08:00Z'))).toBe(
-      '2026-07-23T20:15'
-    );
-  });
-
-  it('rolls over to the next day when rounding up near midnight', () => {
-    // 21:55 UTC = 23:55 Berlin -> 00:00 next day
-    expect(toMatchDateInputValue(new Date('2026-07-23T21:55:00Z'))).toBe(
-      '2026-07-24T00:00'
-    );
-  });
-
-  it('interprets a datetime-local value as CET wall-clock time (summer)', () => {
-    expect(matchDateInputToIso('2026-07-23T20:00')).toBe(
-      '2026-07-23T18:00:00Z'
-    );
-  });
-
-  it('interprets a datetime-local value as CET wall-clock time (winter)', () => {
-    expect(matchDateInputToIso('2026-01-15T20:00')).toBe(
-      '2026-01-15T19:00:00Z'
-    );
-  });
-
-  it('round-trips between input value and ISO', () => {
-    const iso = matchDateInputToIso('2026-07-23T20:15');
-    expect(toMatchDateInputValue(new Date(iso))).toBe('2026-07-23T20:15');
-  });
-
-  it('defaults new match plans to today at 20:00 CET', () => {
-    const value = defaultMatchDateInputValue();
-    const todayInBerlin = Temporal.Now.plainDateISO(MATCH_TIME_ZONE).toString();
-    expect(value).toBe(`${todayInBerlin}T20:00`);
   });
 });

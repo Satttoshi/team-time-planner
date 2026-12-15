@@ -19,7 +19,7 @@ describe('proxy (auth gate)', () => {
   it('lets /auth, /api and /_next requests through without a cookie', () => {
     vi.stubEnv('APP_PASSWORD', 'secret');
 
-    for (const path of ['/auth', '/api/upload', '/_next/static/x.js']) {
+    for (const path of ['/auth', '/api/health', '/_next/static/x.js']) {
       const response = proxy(request(path));
       expect(response.status).toBe(200);
       expect(response.headers.get('location')).toBeNull();
@@ -51,7 +51,7 @@ describe('proxy (auth gate)', () => {
   it('redirects to /auth when the cookie value is wrong', () => {
     vi.stubEnv('APP_PASSWORD', 'secret');
 
-    const response = proxy(request('/match-planner', 'stale-password'));
+    const response = proxy(request('/', 'stale-password'));
     expect(response.status).toBe(307);
     expect(response.headers.get('location')).toBe('http://localhost:3000/auth');
   });

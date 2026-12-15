@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import Link from 'next/link';
 import {
   getAllPlayerAvailabilityForDates,
   getPlayers,
@@ -12,7 +13,6 @@ import {
   getTwoWeekWindow,
 } from '@/lib/dateUtils';
 import { SwiperContainer } from './SwiperContainer';
-import { PlannerFooter } from './PlannerFooter';
 import { usePolling } from '@/hooks/usePolling';
 
 export function PlannerClient() {
@@ -64,7 +64,7 @@ export function PlannerClient() {
   });
 
   return (
-    <main className="min-h-screen pb-14">
+    <main className="min-h-screen">
       <div className="container mx-auto h-[700px]">
         {playerAvailabilityMap ? (
           <SwiperContainer
@@ -85,7 +85,14 @@ export function PlannerClient() {
           </div>
         )}
       </div>
-      <PlannerFooter />
+      <nav className="flex justify-center pb-6">
+        <Link
+          href="/stratbook"
+          className="border-border-elevated text-foreground-secondary hover:bg-surface-elevated hover:text-foreground focus-visible:ring-ring rounded-full border px-4 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+        >
+          Open the stratbook →
+        </Link>
+      </nav>
     </main>
   );
 }

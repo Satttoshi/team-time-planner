@@ -12,6 +12,17 @@ const eslintConfig = defineConfig([
       'react-hooks/set-state-in-effect': 'warn',
     },
   },
+  {
+    files: ['**/*.{ts,tsx}'],
+    rules: {
+      // Project rule: no `as` type assertions (`as const` is still allowed).
+      // See .claude/rules/typescript.md for the alternatives.
+      '@typescript-eslint/consistent-type-assertions': [
+        'error',
+        { assertionStyle: 'never' },
+      ],
+    },
+  },
   globalIgnores([
     '.next/**',
     'out/**',

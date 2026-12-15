@@ -1,6 +1,6 @@
 # Counter-Strike Team Planner
 
-Real-time availability planner for a CS team: players fill in per-hour availability on a 14-day grid with optimistic updates and background polling. A second feature, the **match planner**, provides collaborative Tiptap documents for planning FACEIT matches.
+Real-time availability planner for a CS team: players fill in per-hour availability on a 14-day grid with optimistic updates and background polling.
 
 ## Stack
 
@@ -9,59 +9,56 @@ Next.js 16 (App Router, server actions, `src/proxy.ts` for auth) · Neon Postgre
 ## Commands
 
 - `npm run dev` — dev server
-- `npm test` — full test suite (once)
-- `npx vitest run <path>` — single test file
-- `npm run test:coverage` — suite with coverage; fails below 70% thresholds
-- `npm run lint` / `npm run format` / `npm run format:check`
-- `npm run db:studio` — Drizzle Studio; schema lives in `src/lib/db/schema.ts`, migrations in `drizzle/`
+- `npm run check` — the full gate: lint, format check, typecheck, tests with coverage (same steps as CI)
+- `npx vitest run <path>` — single test file; `npm test` — whole suite without coverage
+- `npm run lint` · `npm run typecheck` · `npm run format` (write) · `npm run format:check`
+- `npm run db:studio` — Drizzle Studio
 
-## Definition of Done (MANDATORY)
+## Definition of done
 
-Work is not finished until all of these pass:
+A change is finished when `npm run check` passes and new or changed behaviour has tests. While iterating, run the co-located test of the file you changed (`src/lib/dateUtils.ts` → `src/lib/dateUtils.test.ts`); run the full gate once before reporting the work as done, and report failures as they are.
 
-1. `npm test` — full suite green
-2. `npm run lint` — no errors
-3. `npm run format:check` — clean (run `npm run format` to fix)
+- Coverage must stay above the 70% thresholds in `vitest.config.ts` (it normally sits near 90%).
+- Lint warnings for `react-hooks/set-state-in-effect` are known and tolerated; errors are not.
+- A hook (`.claude/hooks/pre-push-check.mjs`) runs the same gate before any `git push` and blocks the push when it fails.
 
-## Hard Rules
+## Project rules
 
-- **Design tokens only**: never use raw Tailwind colors (`text-green-600`, `bg-blue-500`). Use the tokens defined in `src/app/globals.css`: status (`status-ready`, `status-uncertain`, `status-unready`, `status-unknown`, each with `-bg` variant), surfaces (`background`, `surface`, `surface-elevated`), text (`foreground`, `foreground-secondary`, `foreground-muted`), borders (`border`, `border-elevated`), plus `primary` and `cs-*` accents. All tokens support light/dark via next-themes.
-- **No `as` type assertions, no `any`** in TypeScript — details and alternatives in `.claude/rules/typescript.md` (auto-loaded when working on `.ts`/`.tsx` files).
-- **Temporal API only** for date/time logic (`temporal-polyfill`); the `Date` API is deprecated in this codebase. Dates are stored as `YYYY-MM-DD` strings.
-- **Atomic hour updates**: single-hour availability writes must use `jsonb_set` (see `updateAvailabilityStatus` in `src/lib/actions.ts`) so concurrent users never clobber each other's hours.
-- **Server data never overwrites pending optimistic changes.** The update pipeline (`useGridState` → `useOptimisticUpdates` → `useUpdateQueue` → `usePolling`) batches clicks (~300ms), shows a sync ring on pending chips, and pauses polling during active editing (resumes ~2s after). Preserve these invariants when touching it.
+Each rule has more detail in a file under `.claude/rules/`, loaded automatically when you work on matching files.
 
-## Domain Notes
+- **Design tokens only.** Colors come from the tokens in `src/app/globals.css` (`bg-surface`, `text-foreground-muted`, `text-status-ready`, …), never raw Tailwind colors like `text-green-600`, because every token has a light and a dark value. → `rules/styling.md`
+- **No `as` type assertions, no `any`.** Enforced by ESLint; use narrowing, generics or `satisfies` instead. → `rules/typescript.md`
+- **Temporal API for date/time logic** (`temporal-polyfill`), not `Date`. Calendar dates are `Temporal.PlainDate` in code and `YYYY-MM-DD` strings in the database. The one accepted use of `Date` is `new Date()` for Drizzle `timestamp` columns such as `updatedAt`.
+- **Atomic hour updates.** Single-hour availability writes use `jsonb_set` (`updateAvailabilityStatus` in `src/lib/actions.ts`) so two players editing the same day never erase each other's hours. → `rules/update-pipeline.md`
+- **Server data never overwrites pending optimistic changes.** The pipeline `useGridState` → `useOptimisticUpdates` → `useUpdateQueue` → `usePolling` batches clicks and pauses polling during editing. → `rules/update-pipeline.md`
+- **Tests never touch a real database.** Mock `@/lib/db`; importing `src/lib/db/index.ts` unmocked throws without `DATABASE_URL`. → `rules/testing.md`
 
-- `availability.hours` is JSONB: `{ "19": "ready", "20": "uncertain" }`. Statuses: `ready | uncertain | unready | unknown`. Default slots 19:00–23:00; earlier hours can be added via the grid's + button.
-- Players are managed in-app (`PlayerManagementSection`): they have `role` (player/coach), `sortOrder` (dnd-kit drag reordering), and `isActive`. Don't assume a fixed roster.
+## Domain notes
+
+- `availability.hours` is JSONB: `{ "19": "ready", "20": "uncertain" }`. Statuses: `ready | uncertain | unready | unknown`. Default slots are 19:00–23:00; earlier hours can be added with the grid's + button.
+- Players are managed in-app (`PlayerManagementSection`): each has a `role` (player/coach), a `sortOrder` (dnd-kit drag reordering) and `isActive`. Don't assume a fixed roster.
 - Play-day detection (`findPlayDayOpportunities` in `src/lib/dateUtils.ts`): a viable block needs the **same** 5+ players (ready or uncertain) for 2+ consecutive hours.
+- Availability is fetched on the client in the viewer's timezone; `src/app/page.tsx` only seeds players.
+
+## Stratbook (`/stratbook`)
+
+- Routes: `/stratbook` (redirects to the first map), `/stratbook/[map]` (overview, `map` = slug), `/stratbook/[map]/[strat]` (details + editor), `/stratbook/pictures/[id]` (route handler serving a stored picture; below `/stratbook`, so the proxy's password gate covers it).
+- Data: `strat_maps` → `strats` (side `T`/`CT`, name, note) → `strat_rows` (kind `player`/`spawn`, who, position, job, colour key) and `strat_pictures` (base64, downsized on the client). Maps are managed in-app (gear button); don't assume a fixed map pool. Stratbook player names are nicknames typed on rows, not the planner's `players` table.
+- Server actions: `src/lib/stratbook-actions.ts`; pure helpers and types: `src/lib/stratbook.ts`.
+- **One field per write.** `updateStratField` / `updateStratRowField` change a single column, so two people editing different cells of the same strat never erase each other (the stratbook's counterpart of `jsonb_set`). Don't replace them with "save the whole strat".
+- **Polls never overwrite local changes.** `src/hooks/useStratbook.ts` applies edits optimistically, debounces text saves and bumps an epoch on every local change and finished save; a poll result from an older epoch is dropped. The provider sits in `src/app/stratbook/layout.tsx` so the book survives navigation.
+- **No edit mode.** The details page is always editable (`StratRows`, `StratDetail`): cells are inputs that look like text. Don't reintroduce an Edit button or a separate editor. Every row keeps its visible remove (×) button; a strat has at most `MAX_ROWS_PER_STRAT` (10) rows.
+- Strats are reordered by dragging cards on the overview (dnd-kit, `SortableStrats` in `MapOverview.tsx` → `sortStrats`); rows are reordered from the row's marker menu.
+- Marker and side colours are tokens (`--color-marker-*`, `--color-side-*`, `--color-highlight-t/-ct` in `globals.css`); rows store the colour key, never a hex value.
+- `scripts/import-stratbook.ts` imports Google-Sheets CSV exports from `.dump/` (gitignored: the team's strats stay out of the repo). `npx tsx scripts/import-stratbook.ts [dir] [--replace] [--list]`; it writes to the database in `.env.local`.
+
+## Database
+
+- Schema: `src/lib/db/schema.ts`. Migrations: `drizzle/`, generated with `npx drizzle-kit generate` after a schema change; don't hand-edit generated SQL or `drizzle/meta/`.
+- Generating a migration is local and safe. Applying one (`drizzle-kit migrate` / `push`) changes the Neon database named in `.env.local`, so ask before running it.
+- `.env.local` holds real secrets and is not readable by Claude; `.env.local.example` lists the variables.
 
 ## Auth
 
 - Cookie-based password gate: `src/proxy.ts` redirects everything except `/auth`, `/api`, `/_next` to `/auth` unless the `auth-password` cookie matches `APP_PASSWORD`. No `APP_PASSWORD` set = open access (dev mode).
-- `/api` routes are NOT covered by the proxy — they validate `APP_PASSWORD` themselves. Keep doing that for new routes.
-
-## Match Planner
-
-Collaborative match-planning documents at `/match-planner` (Tiptap editor, `match_documents` table). Gotchas:
-
-- Concurrency uses a `version` counter (optimistic concurrency) and a `presence` JSONB map on the row — not websockets.
-- Image uploads go to Vercel Blob via `/api/upload` + `/api/image` (needs `BLOB_READ_WRITE_TOKEN`).
-- The editor UI (`src/components/match-planner/`) is excluded from unit-test coverage — jsdom can't exercise ProseMirror/contenteditable.
-
-## Testing
-
-- Config: `vitest.config.ts` (jsdom, `@` alias, coverage scope + 70% thresholds), `vitest.setup.ts` (jest-dom, `matchMedia`/`ResizeObserver` stubs for next-themes and dnd-kit).
-- Tests are co-located: `src/lib/dateUtils.ts` → `src/lib/dateUtils.test.ts`.
-- Shared helpers in `src/test-utils/`: `factories.ts` (player/availability builders), `mockDb.ts` (recording mock for Drizzle's fluent builder). Excluded from coverage.
-- **Never touch a real database.** Mock with `vi.mock('@/lib/db', ...)` re-exporting the real schema plus a mocked `db` (pattern in `src/lib/actions.test.ts`). `src/lib/db/index.ts` throws without `DATABASE_URL` — never import it unmocked.
-- Timer-based logic (batching/polling/activity): use `vi.useFakeTimers()` + `vi.advanceTimersByTimeAsync()` (see hook tests).
-
-### Rules for every change
-
-1. After changing a source file, run its co-located test (`npx vitest run <test-file>`); run the full suite before declaring done.
-2. New logic needs new tests; changed behavior needs updated tests. A change is incomplete while tests fail or new behavior is untested.
-3. Coverage must stay above the 70% thresholds (currently ~90%) — verify with `npm run test:coverage` for non-trivial additions.
-4. Test observable behavior and edge cases (business rules, error paths, races) — never tests that just re-assert mock wiring or chase line numbers.
-5. Coverage exceptions only for code jsdom genuinely can't exercise: config-level excludes in `vitest.config.ts` or inline `/* v8 ignore start/stop */` blocks, always with a reason comment. Never add one to dodge a feasible test.
+- `/api` routes are not covered by the proxy (there are none currently), so any new route must validate `APP_PASSWORD` itself.
