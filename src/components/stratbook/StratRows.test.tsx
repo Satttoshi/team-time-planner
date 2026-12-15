@@ -331,9 +331,7 @@ describe('StratRows adding rows', () => {
     expect(screen.getByRole('button', { name: /Player row/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Spawn row/ })).toBeDisabled();
     expect(
-      screen.getByText(
-        `${MAX_ROWS_PER_STRAT} rows is the maximum.`
-      )
+      screen.getByText(`${MAX_ROWS_PER_STRAT} rows is the maximum.`)
     ).toBeInTheDocument();
   });
 
