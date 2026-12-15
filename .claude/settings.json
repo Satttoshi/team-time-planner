@@ -5,13 +5,13 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "jq -r '.tool_input.command' | grep -q 'git push' || exit 0; cd \"$CLAUDE_PROJECT_DIR\" && npm run lint && npm run format:check && npm run test:coverage || { echo 'Local CI failed - push blocked. Fix lint/format/tests before pushing.' >&2; exit 2; }",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/pre-push-check.mjs\"",
             "timeout": 300,
-            "statusMessage": "Running local CI checks before push…"
+            "statusMessage": "Checking for git push (runs local CI first)…"
           }
         ]
       }

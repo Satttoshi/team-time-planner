@@ -21,6 +21,18 @@ import {
 } from '@/lib/actions';
 import { type Player } from '@/lib/db/schema';
 
+type PlayerRole = Player['role'];
+
+interface PlayerForm {
+  name: string;
+  role: PlayerRole;
+}
+
+// <select> values arrive as plain strings; narrow them back to a role.
+function toPlayerRole(value: string): PlayerRole {
+  return value === 'coach' ? 'coach' : 'player';
+}
+
 interface PlayerManagementSectionProps {
   onPlayersChanged?: () => void;
 }
@@ -31,14 +43,14 @@ export function PlayerManagementSection({
   const [players, setPlayers] = useState<Player[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [editingPlayer, setEditingPlayer] = useState<number | null>(null);
-  const [editForm, setEditForm] = useState({
+  const [editForm, setEditForm] = useState<PlayerForm>({
     name: '',
-    role: 'player' as 'player' | 'coach',
+    role: 'player',
   });
   const [showAddForm, setShowAddForm] = useState(false);
-  const [newPlayerForm, setNewPlayerForm] = useState({
+  const [newPlayerForm, setNewPlayerForm] = useState<PlayerForm>({
     name: '',
-    role: 'player' as 'player' | 'coach',
+    role: 'player',
   });
   const [loadingStates, setLoadingStates] = useState<Record<string, boolean>>(
     {}
@@ -332,7 +344,7 @@ export function PlayerManagementSection({
                 onChange={e =>
                   setNewPlayerForm(prev => ({
                     ...prev,
-                    role: e.target.value as 'player' | 'coach',
+                    role: toPlayerRole(e.target.value),
                   }))
                 }
                 className={clsx(
@@ -519,7 +531,7 @@ function PlayerRow({
           onChange={e =>
             setEditForm(prev => ({
               ...prev,
-              role: e.target.value as 'player' | 'coach',
+              role: toPlayerRole(e.target.value),
             }))
           }
           className={clsx(

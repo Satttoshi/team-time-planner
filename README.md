@@ -47,6 +47,8 @@ npm run db:studio          # browse the DB with Drizzle Studio
 | `npm run test:watch`    | Tests in watch mode                              |
 | `npm run test:coverage` | Tests with coverage (fails below 70% thresholds) |
 | `npm run lint`          | ESLint                                           |
+| `npm run typecheck`     | TypeScript (`tsc --noEmit`)                      |
+| `npm run check`         | Lint + format check + typecheck + coverage (CI)  |
 | `npm run format`        | Prettier (write) / `format:check` to verify      |
 | `npm run db:studio`     | Drizzle Studio                                   |
 
@@ -80,4 +82,4 @@ npm run test:coverage         # coverage report (70% minimum thresholds)
 - Timer-based logic (batching, polling) is tested with Vitest fake timers.
 - The Tiptap editor UI is excluded from coverage — jsdom can't exercise ProseMirror/contenteditable.
 
-**Definition of done** for any change: `npm test`, `npm run lint`, and `npm run format:check` all pass, and new or changed behavior is covered by tests.
+**Definition of done** for any change: `npm run check` passes (lint, format check, typecheck, tests with coverage — the same steps CI runs), and new or changed behavior is covered by tests.
