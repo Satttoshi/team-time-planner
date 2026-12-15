@@ -179,7 +179,7 @@ export function StratCard({
 
       {strat.note && (
         <div className="mt-auto">
-          <NoteCard text={strat.note} />
+          <NoteCard text={strat.note} side={strat.side} />
         </div>
       )}
       {pictureCount > 0 && (

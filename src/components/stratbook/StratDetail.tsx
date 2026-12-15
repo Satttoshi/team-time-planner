@@ -101,7 +101,7 @@ function NoteField({ strat }: { strat: StratWithRows }) {
       }}
       className="hover:ring-border-elevated focus-visible:ring-ring cursor-text rounded-md hover:ring-1 focus-visible:ring-2 focus-visible:outline-none"
     >
-      <NoteCard text={strat.note} large />
+      <NoteCard text={strat.note} side={strat.side} large />
     </div>
   );
 }

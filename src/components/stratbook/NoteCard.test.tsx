@@ -4,7 +4,7 @@ import { NoteCard } from './NoteCard';
 
 describe('NoteCard', () => {
   it('shows plain text under a Note label', () => {
-    render(<NoteCard text="Bad spawns: open windows" />);
+    render(<NoteCard text="Bad spawns: open windows" side="T" />);
 
     expect(screen.getByText('Note')).toBeInTheDocument();
     expect(screen.getByText('Bad spawns: open windows')).toBeInTheDocument();
@@ -13,7 +13,10 @@ describe('NoteCard', () => {
 
   it('turns links into anchors that open in a new tab, labelled by host', () => {
     render(
-      <NoteCard text="Watch https://www.youtube.com/watch?v=abc, then talk" />
+      <NoteCard
+        text="Watch https://www.youtube.com/watch?v=abc, then talk"
+        side="T"
+      />
     );
 
     const link = screen.getByRole('link', { name: /youtube\.com/ });
@@ -25,7 +28,9 @@ describe('NoteCard', () => {
   });
 
   it('renders every link of a note', () => {
-    render(<NoteCard text="https://a.example/x and https://b.example/y" />);
+    render(
+      <NoteCard text="https://a.example/x and https://b.example/y" side="CT" />
+    );
 
     expect(
       screen.getAllByRole('link').map(a => a.getAttribute('href'))
