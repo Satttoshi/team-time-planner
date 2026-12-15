@@ -327,7 +327,7 @@ export function StratRows({ strat }: { strat: StratWithRows }) {
         </button>
         <span className="ml-auto">
           {full
-            ? `${MAX_ROWS_PER_STRAT} rows is the maximum (one per player).`
+            ? `${MAX_ROWS_PER_STRAT} rows is the maximum.`
             : 'Click any cell to edit · Enter moves down · click a marker for type and colour'}
         </span>
       </div>

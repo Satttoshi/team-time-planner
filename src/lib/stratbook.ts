@@ -46,8 +46,8 @@ export const STRAT_ROW_FIELDS = [
 ] as const;
 export type StratRowField = (typeof STRAT_ROW_FIELDS)[number];
 
-/** Five players on a team: a strat never needs more rows to add. */
-export const MAX_ROWS_PER_STRAT = 5;
+/** Room for sub-strats and extra spawn slots beyond the five players. */
+export const MAX_ROWS_PER_STRAT = 10;
 export const MAX_PICTURES_PER_STRAT = 12;
 /** Upper bound for one stored picture (base64 characters, ~900 kB). */
 export const MAX_PICTURE_BASE64_LENGTH = 1_200_000;

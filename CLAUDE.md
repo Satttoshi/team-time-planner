@@ -47,7 +47,7 @@ Each rule has more detail in a file under `.claude/rules/`, loaded automatically
 - Server actions: `src/lib/stratbook-actions.ts`; pure helpers and types: `src/lib/stratbook.ts`.
 - **One field per write.** `updateStratField` / `updateStratRowField` change a single column, so two people editing different cells of the same strat never erase each other (the stratbook's counterpart of `jsonb_set`). Don't replace them with "save the whole strat".
 - **Polls never overwrite local changes.** `src/hooks/useStratbook.ts` applies edits optimistically, debounces text saves and bumps an epoch on every local change and finished save; a poll result from an older epoch is dropped. The provider sits in `src/app/stratbook/layout.tsx` so the book survives navigation.
-- **No edit mode.** The details page is always editable (`StratRows`, `StratDetail`): cells are inputs that look like text. Don't reintroduce an Edit button or a separate editor. A strat has at most `MAX_ROWS_PER_STRAT` (5) rows.
+- **No edit mode.** The details page is always editable (`StratRows`, `StratDetail`): cells are inputs that look like text. Don't reintroduce an Edit button or a separate editor. Every row keeps its visible remove (×) button; a strat has at most `MAX_ROWS_PER_STRAT` (10) rows.
 - Marker and side colours are tokens (`--color-marker-*`, `--color-side-*`, `--color-highlight-t/-ct` in `globals.css`); rows store the colour key, never a hex value.
 - `scripts/import-stratbook.ts` imports Google-Sheets CSV exports from `.dump/` (gitignored: the team's strats stay out of the repo). `npx tsx scripts/import-stratbook.ts [dir] [--replace] [--list]`; it writes to the database in `.env.local`.
 
