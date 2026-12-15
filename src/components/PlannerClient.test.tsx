@@ -111,4 +111,14 @@ describe('PlannerClient', () => {
       );
     });
   });
+
+  it('links to the stratbook', async () => {
+    render(<PlannerClient />);
+
+    expect(
+      screen.getByRole('link', { name: /Open the stratbook/ })
+    ).toHaveAttribute('href', '/stratbook');
+    // let the first poll settle so no state update lands after the test
+    await screen.findByTestId('swiper');
+  });
 });

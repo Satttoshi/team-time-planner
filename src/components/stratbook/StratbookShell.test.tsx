@@ -9,10 +9,10 @@ import {
 } from '@/test-utils/factories';
 import { renderWithStratbook } from '@/test-utils/stratbookContext';
 
-const nav = vi.hoisted(() => ({
-  params: {} as { map?: string },
-  router: { push: vi.fn(), replace: vi.fn() },
-}));
+const nav = vi.hoisted(() => {
+  const params: { map?: string } = {};
+  return { params, router: { push: vi.fn(), replace: vi.fn() } };
+});
 vi.mock('next/navigation', () => ({
   useRouter: () => nav.router,
   useParams: () => nav.params,

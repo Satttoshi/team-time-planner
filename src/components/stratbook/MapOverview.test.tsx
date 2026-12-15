@@ -1,0 +1,310 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {
+  makeStrat,
+  makeStratMap,
+  makeStratRow,
+  makeStratbook,
+} from '@/test-utils/factories';
+import { renderWithStratbook } from '@/test-utils/stratbookContext';
+
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  useParams: () => ({}),
+}));
+vi.mock('./StratbookProvider', async () => {
+  const helper = await import('@/test-utils/stratbookContext');
+  return { useStratbookContext: helper.useMockStratbookContext };
+});
+
+import { MapOverview } from './MapOverview';
+
+const nuke = makeStratMap({ id: 1, slug: 'nuke', name: 'Nuke' });
+const mirage = makeStratMap({ id: 2, slug: 'mirage', name: 'Mirage' });
+
+function nukeBook() {
+  return makeStratbook({
+    maps: [nuke, mirage],
+    strats: [
+      makeStrat({
+        id: 11,
+        mapId: 1,
+        side: 'T',
+        name: 'Default',
+        rows: [
+          makeStratRow({ who: 'Yush', position: 'Silo', job: 'Hold' }),
+          makeStratRow({ who: 'dimi / Toby', position: 'Lobby' }),
+        ],
+      }),
+      makeStrat({
+        id: 12,
+        mapId: 1,
+        side: 'T',
+        name: 'Outside rush',
+        note: 'Video: https://www.youtube.com/watch?v=abc',
+        rows: [
+          makeStratRow({ kind: 'spawn', who: '1st spawn', job: 'Smoke' }),
+          makeStratRow({ who: 'dimi', job: 'Entry' }),
+        ],
+        pictures: [
+          { id: 1, title: 'Spawns' },
+          { id: 2, title: 'Smoke' },
+        ],
+      }),
+      makeStrat({
+        id: 13,
+        mapId: 1,
+        side: 'CT',
+        name: 'Tower',
+        rows: [makeStratRow({ kind: 'spawn', who: 'first 3' })],
+        pictures: [{ id: 3, title: 'Setup' }],
+      }),
+      // another map's strat must never leak into this overview
+      makeStrat({ id: 21, mapId: 2, side: 'T', name: 'Mirage only' }),
+    ],
+  });
+}
+
+const card = (name: string) => {
+  const article = screen.getByRole('link', { name }).closest('article');
+  if (!article) throw new Error(`No card for ${name}`);
+  return within(article);
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('MapOverview', () => {
+  it('explains an unknown slug and offers the way back', () => {
+    renderWithStratbook(<MapOverview slug="vertigo" />, { book: nukeBook() });
+
+    expect(
+      screen.getByRole('heading', { name: /No map .vertigo./ })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Go to the stratbook' })
+    ).toHaveAttribute('href', '/stratbook');
+  });
+
+  it('renders nothing while the book is loading', () => {
+    const { container } = renderWithStratbook(<MapOverview slug="nuke" />, {
+      book: null,
+    });
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shows the map with its strats only, counted per side and in total', () => {
+    renderWithStratbook(<MapOverview slug="nuke" />, { book: nukeBook() });
+
+    expect(screen.getByRole('heading', { name: 'Nuke' })).toBeInTheDocument();
+    expect(screen.getByText(/^3 strats · click one/)).toBeInTheDocument();
+    expect(screen.getByText('2 strats')).toBeInTheDocument();
+    expect(screen.getByText('1 strat')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Mirage only' })
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['T', ['T side', 'CT side']],
+    ['CT', ['CT side', 'T side']],
+  ] as const)('lists the %s side first when it is on top', (topSide, order) => {
+    renderWithStratbook(<MapOverview slug="nuke" />, {
+      book: nukeBook(),
+      topSide,
+    });
+
+    expect(
+      screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)
+    ).toEqual(order);
+  });
+
+  it('says when a side has no strats yet', () => {
+    renderWithStratbook(<MapOverview slug="mirage" />, { book: nukeBook() });
+
+    expect(screen.getAllByText('No strats for this side yet.')).toHaveLength(1);
+    expect(screen.getByText('0 strats')).toBeInTheDocument();
+  });
+
+  describe('strat card', () => {
+    it('links to the strat and numbers cards per side', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, { book: nukeBook() });
+
+      expect(screen.getByRole('link', { name: 'Default' })).toHaveAttribute(
+        'href',
+        '/stratbook/nuke/11'
+      );
+      expect(card('Default').getByText('1')).toBeInTheDocument();
+      expect(card('Outside rush').getByText('2')).toBeInTheDocument();
+      // numbering restarts on the other side
+      expect(card('Tower').getByText('1')).toBeInTheDocument();
+    });
+
+    it('shows who does what and labels the strat by its rows', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, { book: nukeBook() });
+
+      const first = card('Default');
+      expect(first.getByText('Yush')).toBeInTheDocument();
+      expect(first.getByText('Silo')).toBeInTheDocument();
+      expect(first.getByText('Hold')).toBeInTheDocument();
+      expect(first.getByText('Fixed roles')).toBeInTheDocument();
+      expect(card('Outside rush').getByText('Mixed')).toBeInTheDocument();
+      expect(card('Tower').getByText('Spawn based')).toBeInTheDocument();
+    });
+
+    it('announces spawn rows as such to screen readers', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, { book: nukeBook() });
+
+      expect(card('Tower').getByText('By spawn:')).toBeInTheDocument();
+      expect(card('Default').queryByText(/By spawn/)).not.toBeInTheDocument();
+    });
+
+    it('renders links inside a note as anchors', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, { book: nukeBook() });
+
+      expect(
+        card('Outside rush').getByRole('link', { name: /youtube\.com/ })
+      ).toHaveAttribute('href', 'https://www.youtube.com/watch?v=abc');
+      expect(card('Default').queryByText('Note')).not.toBeInTheDocument();
+    });
+
+    it('mentions how many pictures wait in the details', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, { book: nukeBook() });
+
+      expect(
+        card('Outside rush').getByText('2 pictures in details')
+      ).toBeInTheDocument();
+      expect(
+        card('Tower').getByText('1 picture in details')
+      ).toBeInTheDocument();
+      expect(card('Default').queryByText(/in details/)).not.toBeInTheDocument();
+    });
+
+    it('marks my rows, including shared ones, and only mine', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+        me: 'dimi',
+      });
+
+      // "dimi / Toby" in Default and "dimi" in Outside rush
+      expect(screen.getAllByText('You:')).toHaveLength(2);
+      expect(card('Default').getAllByText('You:')).toHaveLength(1);
+      expect(card('Tower').queryByText(/You:/)).not.toBeInTheDocument();
+    });
+
+    it('marks nothing when nobody is picked', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, { book: nukeBook() });
+
+      expect(screen.queryByText(/You:/)).not.toBeInTheDocument();
+    });
+
+    it('falls back to a placeholder for a strat without a name', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: makeStratbook({
+          maps: [nuke],
+          strats: [makeStrat({ id: 5, mapId: 1, name: '' })],
+        }),
+      });
+
+      expect(
+        screen.getByRole('link', { name: 'Untitled strat' })
+      ).toHaveAttribute('href', '/stratbook/nuke/5');
+    });
+  });
+
+  describe('adding a strat', () => {
+    it('creates it on the chosen side and opens it', async () => {
+      const user = userEvent.setup();
+      const { ctx } = renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+      });
+      vi.mocked(ctx.addStrat).mockResolvedValue(
+        makeStrat({ id: 77, mapId: 1, side: 'CT', name: 'Retake B' })
+      );
+
+      await user.click(screen.getByRole('button', { name: /Add CT strat/ }));
+      await user.type(
+        screen.getByLabelText('Name of the new CT strat'),
+        ' Retake B '
+      );
+      await user.click(screen.getByRole('button', { name: 'Create' }));
+
+      expect(ctx.addStrat).toHaveBeenCalledWith(1, 'CT', 'Retake B');
+      await waitFor(() =>
+        expect(router.push).toHaveBeenCalledWith('/stratbook/nuke/77')
+      );
+    });
+
+    it('does not create a strat without a name', async () => {
+      const user = userEvent.setup();
+      const { ctx } = renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+      });
+
+      await user.click(screen.getByRole('button', { name: /Add T strat/ }));
+      expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
+      await user.type(
+        screen.getByLabelText('Name of the new T strat'),
+        '  {Enter}'
+      );
+
+      expect(ctx.addStrat).not.toHaveBeenCalled();
+    });
+
+    it('stays on the overview when creating fails', async () => {
+      const user = userEvent.setup();
+      const { ctx } = renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+      });
+      vi.mocked(ctx.addStrat).mockResolvedValue(undefined);
+
+      await user.click(screen.getByRole('button', { name: /Add T strat/ }));
+      await user.type(
+        screen.getByLabelText('Name of the new T strat'),
+        'Rush{Enter}'
+      );
+
+      await waitFor(() => expect(ctx.addStrat).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled()
+      );
+      expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'Escape',
+        async (user: ReturnType<typeof userEvent.setup>) => {
+          await user.keyboard('{Escape}');
+        },
+      ],
+      [
+        'Cancel',
+        async (user: ReturnType<typeof userEvent.setup>) => {
+          await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        },
+      ],
+    ])('%s closes the form without creating anything', async (_how, close) => {
+      const user = userEvent.setup();
+      const { ctx } = renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+      });
+
+      await user.click(screen.getByRole('button', { name: /Add T strat/ }));
+      await user.type(screen.getByLabelText('Name of the new T strat'), 'Ru');
+      await close(user);
+
+      expect(
+        screen.queryByLabelText('Name of the new T strat')
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /Add T strat/ })
+      ).toBeInTheDocument();
+      expect(ctx.addStrat).not.toHaveBeenCalled();
+    });
+  });
+});
