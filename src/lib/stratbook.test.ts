@@ -1,7 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { makeStrat, makeStratRow, makeStratbook } from '@/test-utils/factories';
 import {
-  colorForWho,
+  makePlayer,
+  makeStrat,
+  makeStratRow,
+  makeStratbook,
+} from '@/test-utils/factories';
+import {
+  findPlayerByName,
   getRoster,
   getStratType,
   isMyRow,
@@ -12,6 +17,8 @@ import {
   isStratRowKind,
   isStratSide,
   linkLabel,
+  resolveBook,
+  resolveRows,
   slugify,
   splitLinks,
   stratsFor,
@@ -69,121 +76,147 @@ describe('getStratType', () => {
 });
 
 describe('isMyRow', () => {
-  it('matches the name regardless of case and whitespace', () => {
-    expect(isMyRow({ kind: 'player', who: 'Dimi' }, ' dimi ')).toBe(true);
+  const dimi = makePlayer({ id: 7, name: 'Dimi' });
+  const free = (who: string, kind: 'player' | 'spawn' = 'player') => ({
+    kind,
+    who,
+    playerId: null,
+  });
+
+  it('matches a row linked to the player, whatever its text says', () => {
+    expect(
+      isMyRow({ kind: 'player', who: 'old nick', playerId: 7 }, dimi)
+    ).toBe(true);
+  });
+
+  it('does not match a row linked to someone else, even with my name on it', () => {
+    expect(isMyRow({ kind: 'player', who: 'Dimi', playerId: 8 }, dimi)).toBe(
+      false
+    );
+  });
+
+  it('matches a free-text row by name regardless of case and whitespace', () => {
+    expect(isMyRow(free(' dimi '), dimi)).toBe(true);
+    expect(isMyRow(free('Dimi'), makePlayer({ name: ' dimi ' }))).toBe(true);
   });
 
   it('matches any of several slash-separated names', () => {
-    const row = { kind: 'player', who: 'dimi / Toby' } as const;
-    expect(isMyRow(row, 'Toby')).toBe(true);
-    expect(isMyRow(row, 'dimi')).toBe(true);
-    expect(isMyRow(row, 'Yush')).toBe(false);
+    const row = free('dimi / Tobi');
+    expect(isMyRow(row, makePlayer({ name: 'Tobi' }))).toBe(true);
+    expect(isMyRow(row, dimi)).toBe(true);
+    expect(isMyRow(row, makePlayer({ name: 'Yuna' }))).toBe(false);
   });
 
   it('does not match on a partial name', () => {
-    expect(isMyRow({ kind: 'player', who: 'IronTony' }, 'Tony')).toBe(false);
+    expect(isMyRow(free('IronDimi'), dimi)).toBe(false);
   });
 
   it('is never true for spawn rows or when nobody is picked', () => {
-    expect(isMyRow({ kind: 'spawn', who: 'dimi' }, 'dimi')).toBe(false);
-    expect(isMyRow({ kind: 'player', who: 'dimi' }, null)).toBe(false);
-    expect(isMyRow({ kind: 'player', who: 'dimi' }, '')).toBe(false);
+    expect(isMyRow(free('dimi', 'spawn'), dimi)).toBe(false);
+    expect(isMyRow({ kind: 'spawn', who: 'x', playerId: 7 }, dimi)).toBe(false);
+    expect(isMyRow(free('dimi'), null)).toBe(false);
   });
 });
 
 describe('getRoster', () => {
-  it('lists players most used first and ignores spawn rows', () => {
-    const book = makeStratbook({
-      strats: [
-        makeStrat({
-          rows: [
-            makeStratRow({ who: 'Toby', color: 'yellow' }),
-            makeStratRow({ who: 'Yush', color: 'green' }),
-            makeStratRow({ kind: 'spawn', who: '1st spawn', color: 'red' }),
-          ],
-        }),
-        makeStrat({
-          rows: [
-            makeStratRow({ who: 'yush', color: 'green' }),
-            makeStratRow({ who: '  ', color: 'pink' }),
-          ],
-        }),
-      ],
-    });
+  it('lists the active planner players in planner order', () => {
+    const anna = makePlayer({ name: 'Anna' });
+    const gone = makePlayer({ name: 'Gone', isActive: 0 });
+    const coach = makePlayer({ name: 'Coach', role: 'coach' });
 
-    expect(getRoster(book)).toEqual([
-      { name: 'Yush', color: 'green' },
-      { name: 'Toby', color: 'yellow' },
-    ]);
+    expect(getRoster({ players: [anna, gone, coach] })).toEqual([anna, coach]);
   });
 
-  it('counts both names of a shared row but does not let it set a colour', () => {
+  it('does not depend on the names typed on rows', () => {
     const book = makeStratbook({
-      strats: [
-        makeStrat({
-          rows: [
-            makeStratRow({ who: 'dimi / Toby', color: 'orange' }),
-            makeStratRow({ who: 'Toby', color: 'yellow' }),
-          ],
-        }),
-      ],
+      strats: [makeStrat({ rows: [makeStratRow({ who: 'Typed' })] })],
     });
 
-    expect(getRoster(book)).toEqual([
-      { name: 'Toby', color: 'yellow' },
-      { name: 'dimi', color: 'gray' },
-    ]);
-  });
-
-  it('keeps the first real colour a player had', () => {
-    const book = makeStratbook({
-      strats: [
-        makeStrat({
-          rows: [
-            makeStratRow({ who: 'Yush', color: 'green' }),
-            makeStratRow({ who: 'Yush', color: 'red' }),
-          ],
-        }),
-      ],
-    });
-
-    expect(getRoster(book)).toEqual([{ name: 'Yush', color: 'green' }]);
+    expect(getRoster(book)).toEqual([]);
   });
 });
 
-describe('colorForWho', () => {
-  const roster = [
-    { name: 'Yush', color: 'green' },
-    { name: 'Daniel', color: 'gray' },
-  ] as const;
+describe('findPlayerByName', () => {
+  const players = [makePlayer({ name: 'Anna' }), makePlayer({ name: 'Ben' })];
 
-  it('returns the colour of a known player, case-insensitively', () => {
-    expect(colorForWho([...roster], 'yush')).toBe('green');
+  it('finds the player with that name, ignoring case and outer spaces', () => {
+    expect(findPlayerByName(players, '  aNNa ')).toBe(players[0]);
   });
 
-  it('uses the first name of a shared row', () => {
-    expect(colorForWho([...roster], 'Yush / Daniel')).toBe('green');
+  it('is undefined for partial names, unknown names and empty input', () => {
+    expect(findPlayerByName(players, 'Ann')).toBeUndefined();
+    expect(findPlayerByName(players, 'Anna / Ben')).toBeUndefined();
+    expect(findPlayerByName(players, '  ')).toBeUndefined();
+  });
+});
+
+describe('resolveRows', () => {
+  const anna = makePlayer({ id: 3, name: 'Anna', color: 'teal' });
+
+  it('gives a linked row the current name and colour of its player', () => {
+    const row = makeStratRow({
+      playerId: 3,
+      who: 'old name',
+      color: 'gray',
+      job: 'entry',
+    });
+
+    expect(resolveRows([row], [anna])).toEqual([
+      { ...row, who: 'Anna', color: 'teal' },
+    ]);
   });
 
-  it('is null for unknown names, uncoloured players and empty input', () => {
-    expect(colorForWho([...roster], 'Nobody')).toBeNull();
-    expect(colorForWho([...roster], 'Daniel')).toBeNull();
-    expect(colorForWho([...roster], ' ')).toBeNull();
+  it('leaves free-text rows untouched', () => {
+    const row = makeStratRow({ who: 'Anna / Ben', color: 'pink' });
+
+    expect(resolveRows([row], [anna])[0]).toBe(row);
+  });
+
+  it('keeps the stored text of a row whose player is not known', () => {
+    const row = makeStratRow({ playerId: 99, who: 'Leftover', color: 'red' });
+
+    expect(resolveRows([row], [anna])[0]).toBe(row);
+  });
+});
+
+describe('resolveBook', () => {
+  it('resolves the rows of every strat with the players of the book', () => {
+    const anna = makePlayer({ id: 3, name: 'Anna', color: 'teal' });
+    const book = makeStratbook({
+      players: [anna],
+      strats: [
+        makeStrat({ rows: [makeStratRow({ playerId: 3, who: 'x' })] }),
+        makeStrat({ rows: [makeStratRow({ who: 'free', color: 'red' })] }),
+      ],
+    });
+
+    const resolved = resolveBook(book);
+
+    expect(resolved.strats[0].rows[0]).toMatchObject({
+      who: 'Anna',
+      color: 'teal',
+    });
+    expect(resolved.strats[1].rows[0]).toMatchObject({
+      who: 'free',
+      color: 'red',
+    });
+    expect(resolved.players).toBe(book.players);
   });
 });
 
 describe('templateRows', () => {
-  it('builds empty fixed-player rows for the five most used players', () => {
-    const roster = ['A', 'B', 'C', 'D', 'E', 'F'].map(name => ({
-      name,
-      color: 'blue' as const,
-    }));
+  it('builds empty linked rows for the first five players, skipping coaches', () => {
+    const coach = makePlayer({ name: 'Coach', role: 'coach' });
+    const players = ['A', 'B', 'C', 'D', 'E', 'F'].map(name =>
+      makePlayer({ name, color: 'blue' })
+    );
 
-    const rows = templateRows(roster);
+    const rows = templateRows([coach, ...players]);
 
     expect(rows.map(row => row.who)).toEqual(['A', 'B', 'C', 'D', 'E']);
     expect(rows[0]).toEqual({
       kind: 'player',
+      playerId: players[0].id,
       who: 'A',
       position: '',
       job: '',
@@ -191,7 +224,7 @@ describe('templateRows', () => {
     });
   });
 
-  it('is empty for an empty book', () => {
+  it('is empty when the planner has no players', () => {
     expect(templateRows([])).toEqual([]);
   });
 });

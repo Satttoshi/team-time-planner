@@ -42,10 +42,11 @@ function SyncStatus() {
 function MePicker() {
   const { book, me, setMe } = useStratbookContext();
   const roster = book ? getRoster(book) : [];
-  const mine = roster.find(entry => entry.name === me);
-  // keep a stored name selectable even if no strat uses it (any more)
-  const names = roster.map(entry => entry.name);
-  if (me && !mine) names.push(me);
+  // keep an inactive player selectable while they are the chosen one
+  const options =
+    me && !roster.some(player => player.id === me.id)
+      ? [...roster, me]
+      : roster;
 
   return (
     <label className="inline-flex items-center gap-2">
@@ -57,18 +58,20 @@ function MePicker() {
           aria-hidden="true"
           className={clsx(
             'pointer-events-none absolute left-3 h-3.5 w-3.5 rounded-full',
-            mine ? MARKER_CLASS[mine.color] : 'border-border-elevated border'
+            me ? MARKER_CLASS[me.color] : 'border-border-elevated border'
           )}
         />
         <select
-          value={me ?? ''}
-          onChange={event => setMe(event.target.value || null)}
+          value={me ? String(me.id) : ''}
+          onChange={event =>
+            setMe(event.target.value ? Number(event.target.value) : null)
+          }
           className="border-border-elevated bg-surface text-foreground focus-visible:ring-ring h-9 cursor-pointer appearance-none rounded-full border py-0 pr-4 pl-8 text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none"
         >
           <option value="">nobody</option>
-          {names.map(name => (
-            <option key={name} value={name}>
-              {name}
+          {options.map(player => (
+            <option key={player.id} value={player.id}>
+              {player.name}
             </option>
           ))}
         </select>

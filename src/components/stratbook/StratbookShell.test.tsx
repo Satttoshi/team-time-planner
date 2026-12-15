@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
+  makePlayer,
   makeStrat,
   makeStratMap,
   makeStratRow,
@@ -24,10 +25,15 @@ vi.mock('./StratbookProvider', async () => {
 
 import { StratbookShell } from './StratbookShell';
 
+const yuna = makePlayer({ id: 11, name: 'Yuna', color: 'green' });
+const dima = makePlayer({ id: 12, name: 'Dima', color: 'orange' });
+const benched = makePlayer({ id: 13, name: 'Benched', isActive: 0 });
+
 function bookWithRoster() {
   const ancient = makeStratMap({ id: 1, slug: 'ancient', name: 'Ancient' });
   const nuke = makeStratMap({ id: 2, slug: 'nuke', name: 'Nuke' });
   return makeStratbook({
+    players: [yuna, dima, benched],
     maps: [ancient, nuke],
     strats: [
       makeStrat({
@@ -122,7 +128,7 @@ describe('StratbookShell', () => {
   });
 
   describe('"I am" picker', () => {
-    it('offers the fixed players of the book, not the spawn slots', () => {
+    it('offers the active planner players, not the names typed on rows', () => {
       renderWithStratbook(shell, { book: bookWithRoster() });
 
       const select = screen.getByLabelText('I am');
@@ -130,33 +136,33 @@ describe('StratbookShell', () => {
         within(select)
           .getAllByRole('option')
           .map(option => option.textContent)
-      ).toEqual(['nobody', 'Yush', 'dimi']);
+      ).toEqual(['nobody', 'Yuna', 'Dima']);
       expect(select).toHaveValue('');
     });
 
-    it('stores the picked player and null for nobody', async () => {
+    it('stores the id of the picked player and null for nobody', async () => {
       const user = userEvent.setup();
       const { ctx } = renderWithStratbook(shell, {
         book: bookWithRoster(),
-        me: 'Yush',
+        me: yuna,
       });
       const select = screen.getByLabelText('I am');
-      expect(select).toHaveValue('Yush');
+      expect(select).toHaveValue('11');
 
-      await user.selectOptions(select, 'dimi');
-      expect(ctx.setMe).toHaveBeenLastCalledWith('dimi');
+      await user.selectOptions(select, 'Dima');
+      expect(ctx.setMe).toHaveBeenLastCalledWith(12);
 
       await user.selectOptions(select, 'nobody');
       expect(ctx.setMe).toHaveBeenLastCalledWith(null);
     });
 
-    it('keeps a stored name selectable that no strat uses any more', () => {
-      renderWithStratbook(shell, { book: bookWithRoster(), me: 'Daniel' });
+    it('keeps an inactive player selectable while they are the chosen one', () => {
+      renderWithStratbook(shell, { book: bookWithRoster(), me: benched });
 
       const select = screen.getByLabelText('I am');
-      expect(select).toHaveValue('Daniel');
+      expect(select).toHaveValue('13');
       expect(
-        within(select).getByRole('option', { name: 'Daniel' })
+        within(select).getByRole('option', { name: 'Benched' })
       ).toBeInTheDocument();
     });
   });

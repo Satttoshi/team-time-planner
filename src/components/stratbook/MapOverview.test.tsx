@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
+  makePlayer,
   makeStrat,
   makeStratMap,
   makeStratRow,
@@ -214,7 +215,7 @@ describe('MapOverview', () => {
     it('marks my rows, including shared ones, and only mine', () => {
       renderWithStratbook(<MapOverview slug="nuke" />, {
         book: nukeBook(),
-        me: 'dimi',
+        me: makePlayer({ name: 'dimi' }),
       });
 
       // "dimi / Toby" in Default and "dimi" in Outside rush

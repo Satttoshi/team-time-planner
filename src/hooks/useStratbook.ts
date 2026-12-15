@@ -11,14 +11,18 @@ import {
   deleteStratPicture,
   deleteStratRow,
   getStratbook,
+  linkStratRow,
   renameStratMap,
   reorderStratMaps,
   reorderStratRows,
   reorderStrats,
+  setPlayerColor as savePlayerColor,
   updateStratField,
   updateStratRowField,
 } from '@/lib/stratbook-actions';
 import {
+  type Player,
+  type StratColor,
   type StratMap,
   type StratRow,
   type StratRowKind,
@@ -26,6 +30,7 @@ import {
 } from '@/lib/db/schema';
 import {
   getRoster,
+  resolveBook,
   templateRows,
   type Stratbook,
   type StratField,
@@ -268,6 +273,65 @@ export function useStratbook() {
     [applyLocal, queueSave]
   );
 
+  /**
+   * Links a row to a planner player (the row then shows the player's name and
+   * colour) or, with null, makes it a free-text row again.
+   */
+  const setRowPlayer = useCallback(
+    (rowId: number, player: Player | null) => {
+      applyLocal(book => ({
+        ...book,
+        strats: book.strats.map(strat =>
+          strat.rows.some(row => row.id === rowId)
+            ? {
+                ...strat,
+                rows: strat.rows.map(row =>
+                  row.id !== rowId
+                    ? row
+                    : player
+                      ? {
+                          ...row,
+                          playerId: player.id,
+                          who: player.name,
+                          color: player.color,
+                        }
+                      : { ...row, playerId: null }
+                ),
+              }
+            : strat
+        ),
+      }));
+      queueSave(`row:${rowId}:playerId`, () =>
+        linkStratRow(rowId, player?.id ?? null)
+      );
+      if (player) {
+        // keep the stored text in step (it shows if the player is deleted)
+        queueSave(`row:${rowId}:who`, () =>
+          updateStratRowField(rowId, 'who', player.name)
+        );
+      }
+    },
+    [applyLocal, queueSave]
+  );
+
+  /** A planner player's marker colour: recolours all their rows at once. */
+  const setPlayerColor = useCallback(
+    (playerId: number, color: StratColor) => {
+      applyLocal(book =>
+        resolveBook({
+          ...book,
+          players: book.players.map(player =>
+            player.id === playerId ? { ...player, color } : player
+          ),
+        })
+      );
+      queueSave(`player:${playerId}:color`, () =>
+        savePlayerColor(playerId, color)
+      );
+    },
+    [applyLocal, queueSave]
+  );
+
   // ---------- strats ----------
 
   const addStrat = useCallback(
@@ -393,6 +457,7 @@ export function useStratbook() {
     (mapId: number) =>
       mutate(
         current => ({
+          ...current,
           maps: current.maps.filter(map => map.id !== mapId),
           strats: current.strats.filter(strat => strat.mapId !== mapId),
         }),
@@ -452,6 +517,8 @@ export function useStratbook() {
     flush,
     setStratField,
     setRowField,
+    setRowPlayer,
+    setPlayerColor,
     addStrat,
     removeStrat,
     sortStrats,

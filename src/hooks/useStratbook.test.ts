@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import {
+  makePlayer,
   makeStrat,
   makeStratbook,
   makeStratMap,
@@ -22,6 +23,8 @@ const actions = vi.hoisted(() => ({
   updateStratRowField: vi.fn(),
   deleteStratRow: vi.fn(),
   reorderStratRows: vi.fn(),
+  linkStratRow: vi.fn(),
+  setPlayerColor: vi.fn(),
   addStratPicture: vi.fn(),
   deleteStratPicture: vi.fn(),
 }));
@@ -46,10 +49,15 @@ function deferred<T>() {
 
 /**
  * Map 1 holds strats 10 (T), 12 (CT) and 11 (T) in that order, map 2 holds
- * strat 20. Strat 10 has the rows 100 (Yush) and 101 (Toby).
+ * strat 20. Strat 10 has the free-text rows 100 (Yush) and 101 (Toby). The
+ * planner knows the players 1 (Yush, green) and 2 (Toby, yellow).
  */
+const yush = makePlayer({ id: 1, name: 'Yush', color: 'green' });
+const toby = makePlayer({ id: 2, name: 'Toby', color: 'yellow' });
+
 function makeBook(job = ''): Stratbook {
   return makeStratbook({
+    players: [yush, toby],
     maps: [
       makeStratMap({ id: 1, slug: 'nuke', name: 'Nuke' }),
       makeStratMap({ id: 2, slug: 'mirage', name: 'Mirage' }),
@@ -435,8 +443,108 @@ describe('useStratbook: failed saves', () => {
   });
 });
 
+describe('useStratbook: planner players', () => {
+  const row = (hook: Hook, id: number) =>
+    strat(hook)?.rows.find(item => item.id === id);
+
+  it('links a row at once and saves the link and the name', async () => {
+    const hook = await setup();
+
+    act(() => hook.result.current.setRowPlayer(100, toby));
+
+    expect(row(hook, 100)).toMatchObject({
+      playerId: 2,
+      who: 'Toby',
+      color: 'yellow',
+    });
+    // the other row is untouched
+    expect(row(hook, 101)).toMatchObject({ playerId: null, who: 'Toby' });
+    expect(hook.result.current.pendingKeys).toEqual(
+      new Set(['row:100:playerId', 'row:100:who'])
+    );
+    expect(actions.linkStratRow).not.toHaveBeenCalled();
+
+    await tick(SAVE_DELAY_MS);
+
+    expect(actions.linkStratRow).toHaveBeenCalledExactlyOnceWith(100, 2);
+    expect(actions.updateStratRowField).toHaveBeenCalledExactlyOnceWith(
+      100,
+      'who',
+      'Toby'
+    );
+    expect(hook.result.current.pendingKeys.size).toBe(0);
+  });
+
+  it('saves the player name instead of the half-typed text that led to it', async () => {
+    const hook = await setup();
+
+    act(() => hook.result.current.setRowField(100, 'who', 'tob'));
+    act(() => hook.result.current.setRowPlayer(100, toby));
+    await tick(SAVE_DELAY_MS);
+
+    expect(actions.updateStratRowField).toHaveBeenCalledExactlyOnceWith(
+      100,
+      'who',
+      'Toby'
+    );
+  });
+
+  it('unlinks a row but keeps what it showed', async () => {
+    const book = makeBook();
+    book.strats[0].rows[0] = { ...book.strats[0].rows[0], playerId: 1 };
+    const hook = await setup(book);
+
+    act(() => hook.result.current.setRowPlayer(100, null));
+
+    expect(row(hook, 100)).toMatchObject({
+      playerId: null,
+      who: 'Yush',
+      color: 'green',
+    });
+    await tick(SAVE_DELAY_MS);
+
+    expect(actions.linkStratRow).toHaveBeenCalledExactlyOnceWith(100, null);
+    expect(actions.updateStratRowField).not.toHaveBeenCalled();
+  });
+
+  it('recolours every row linked to a player, in all strats, and nothing else', async () => {
+    const book = makeBook();
+    book.strats[0].rows[0] = { ...book.strats[0].rows[0], playerId: 1 };
+    book.strats[2].rows = [
+      makeStratRow({ id: 110, stratId: 11, playerId: 1, who: 'Yush' }),
+      makeStratRow({
+        id: 111,
+        stratId: 11,
+        playerId: 2,
+        who: 'Toby',
+        color: 'yellow',
+      }),
+    ];
+    const hook = await setup(book);
+
+    act(() => hook.result.current.setPlayerColor(1, 'teal'));
+
+    expect(row(hook, 100)?.color).toBe('teal');
+    expect(row(hook, 101)?.color).toBe('yellow'); // free text "Toby"
+    expect(strat(hook, 11)?.rows.map(item => item.color)).toEqual([
+      'teal',
+      'yellow',
+    ]);
+    expect(
+      hook.result.current.book?.players.map(player => player.color)
+    ).toEqual(['teal', 'yellow']);
+    expect(hook.result.current.pendingKeys).toEqual(
+      new Set(['player:1:color'])
+    );
+
+    await tick(SAVE_DELAY_MS);
+
+    expect(actions.setPlayerColor).toHaveBeenCalledExactlyOnceWith(1, 'teal');
+  });
+});
+
 describe('useStratbook: strats', () => {
-  it('creates a strat with the roster as template rows and appends it', async () => {
+  it('creates a strat with the planner players as template rows and appends it', async () => {
     const hook = await setup();
     const created = makeStrat({ id: 99, mapId: 1, side: 'CT', name: 'New' });
     actions.createStrat.mockResolvedValue(created);
@@ -451,8 +559,22 @@ describe('useStratbook: strats', () => {
       'CT',
       'New',
       [
-        { kind: 'player', who: 'Yush', position: '', job: '', color: 'green' },
-        { kind: 'player', who: 'Toby', position: '', job: '', color: 'yellow' },
+        {
+          kind: 'player',
+          playerId: 1,
+          who: 'Yush',
+          position: '',
+          job: '',
+          color: 'green',
+        },
+        {
+          kind: 'player',
+          playerId: 2,
+          who: 'Toby',
+          position: '',
+          job: '',
+          color: 'yellow',
+        },
       ]
     );
     expect(returned).toEqual(created);

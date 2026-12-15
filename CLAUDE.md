@@ -43,7 +43,7 @@ Each rule has more detail in a file under `.claude/rules/`, loaded automatically
 ## Stratbook (`/stratbook`)
 
 - Routes: `/stratbook` (redirects to the first map), `/stratbook/[map]` (overview, `map` = slug), `/stratbook/[map]/[strat]` (details + editor), `/stratbook/pictures/[id]` (route handler serving a stored picture; below `/stratbook`, so the proxy's password gate covers it).
-- Data: `strat_maps` → `strats` (side `T`/`CT`, name, note) → `strat_rows` (kind `player`/`spawn`, who, position, job, colour key) and `strat_pictures` (base64, downsized on the client). Maps are managed in-app (gear button); don't assume a fixed map pool. Stratbook player names are nicknames typed on rows, not the planner's `players` table.
+- Data: `strat_maps` → `strats` (side `T`/`CT`, name, note) → `strat_rows` (kind `player`/`spawn`, who, position, job, colour key) and `strat_pictures` (base64, downsized on the client). Maps are managed in-app (gear button); don't assume a fixed map pool. Fixed-player rows link to the planner's `players` table (`strat_rows.player_id`); a linked row shows that player's current name and `players.color`, so a rename in the planner renames them in every strat. Rows without a link are free text (spawn slots, "A / B", stand-ins). The roster ("I am", suggestions, the rows of a new strat) is the planner's active players.
 - Server actions: `src/lib/stratbook-actions.ts`; pure helpers and types: `src/lib/stratbook.ts`.
 - **One field per write.** `updateStratField` / `updateStratRowField` change a single column, so two people editing different cells of the same strat never erase each other (the stratbook's counterpart of `jsonb_set`). Don't replace them with "save the whole strat".
 - **Polls never overwrite local changes.** `src/hooks/useStratbook.ts` applies edits optimistically, debounces text saves and bumps an epoch on every local change and finished save; a poll result from an older epoch is dropped. The provider sits in `src/app/stratbook/layout.tsx` so the book survives navigation.
@@ -51,6 +51,7 @@ Each rule has more detail in a file under `.claude/rules/`, loaded automatically
 - Strats are reordered by dragging cards on the overview (dnd-kit, `SortableStrats` in `MapOverview.tsx` → `sortStrats`); rows are reordered from the row's marker menu.
 - Marker and side colours are tokens (`--color-marker-*`, `--color-side-*`, `--color-highlight-t/-ct` in `globals.css`); rows store the colour key, never a hex value.
 - `scripts/import-stratbook.ts` imports Google-Sheets CSV exports from `.dump/` (gitignored: the team's strats stay out of the repo). `npx tsx scripts/import-stratbook.ts [dir] [--replace] [--list]`; it writes to the database in `.env.local`.
+- `scripts/link-stratbook-players.ts Nick=PlannerName …` links imported free-text rows to planner players (run it after an import; safe to repeat).
 
 ## Database
 

@@ -13,15 +13,15 @@ import { clsx } from 'clsx';
 import {
   STRAT_COLORS,
   STRAT_ROW_KINDS,
+  type Player,
   type StratRow,
   type StratRowKind,
 } from '@/lib/db/schema';
 import {
-  colorForWho,
+  findPlayerByName,
   getRoster,
   isMyRow,
   MAX_ROWS_PER_STRAT,
-  type RosterEntry,
   type StratRowField,
   type StratWithRows,
 } from '@/lib/stratbook';
@@ -75,7 +75,7 @@ function RowMenu({
   index: number;
   label: string;
 }) {
-  const { setRowField, removeRow, moveRow, pendingKeys } =
+  const { setRowField, setPlayerColor, removeRow, moveRow, pendingKeys } =
     useStratbookContext();
   const pending =
     pendingKeys.has(`row:${row.id}:kind`) ||
@@ -112,14 +112,23 @@ function RowMenu({
           ))}
           <DropdownMenu.Separator className="bg-border my-1.5 h-px" />
           <DropdownMenu.Group
-            aria-label="Marker colour"
+            aria-label={
+              row.playerId === null
+                ? 'Marker colour'
+                : `Colour of ${row.who} in every strat`
+            }
             className="grid grid-cols-9 gap-0.5 px-1"
           >
             {STRAT_COLORS.map(color => (
               <DropdownMenu.Item
                 key={color}
                 aria-label={color}
-                onSelect={() => setRowField(row.id, 'color', color)}
+                onSelect={() =>
+                  // a planner player has one colour, shared by all their rows
+                  row.playerId === null
+                    ? setRowField(row.id, 'color', color)
+                    : setPlayerColor(row.playerId, color)
+                }
                 className={clsx(
                   'data-[highlighted]:ring-ring flex h-7 w-7 cursor-pointer items-center justify-center rounded outline-none data-[highlighted]:ring-2',
                   row.color === color && 'bg-surface'
@@ -167,9 +176,9 @@ function Row({
   strat: StratWithRows;
   row: StratRow;
   index: number;
-  roster: RosterEntry[];
+  roster: Player[];
 }) {
-  const { me, setRowField, removeRow, pendingKeys, flush } =
+  const { me, setRowField, setRowPlayer, removeRow, pendingKeys, flush } =
     useStratbookContext();
   const mine = isMyRow(row, me);
   const label = row.who || `row ${index + 1}`;
@@ -193,17 +202,30 @@ function Row({
           placeholder={row.kind === 'player' ? 'Player' : 'Spawn slot'}
           list={row.kind === 'player' ? ROSTER_LIST_ID : undefined}
           value={row.who}
-          onChange={event => setRowField(row.id, 'who', event.target.value)}
-          onKeyDown={moveFocus}
-          onBlur={() => {
-            // a known player gets their usual colour, unless one was chosen
-            const usual = colorForWho(roster, row.who);
-            if (row.kind === 'player' && row.color === 'gray' && usual) {
-              setRowField(row.id, 'color', usual);
+          onChange={event => {
+            const value = event.target.value;
+            // A planner player's exact name links the row to that player;
+            // anything else ("Yush / Daniel", a stand-in) stays free text.
+            // No match while a space is being typed, so "Dimi / …" works.
+            const player =
+              row.kind === 'player' && value === value.trim()
+                ? findPlayerByName(roster, value)
+                : undefined;
+            if (player) {
+              setRowPlayer(row.id, player);
+              return;
             }
-            void flush();
+            if (row.playerId !== null) setRowPlayer(row.id, null);
+            setRowField(row.id, 'who', value);
           }}
-          className={clsx(cellClass, 'font-semibold', pending('who'))}
+          onKeyDown={moveFocus}
+          onBlur={() => void flush()}
+          className={clsx(
+            cellClass,
+            'font-semibold',
+            pending('who'),
+            pendingKeys.has(`row:${row.id}:playerId`) && pendingRing
+          )}
         />
         {mine && (
           <span
@@ -272,7 +294,7 @@ export function StratRows({ strat }: { strat: StratWithRows }) {
     <div className="flex flex-col gap-2">
       <datalist id={ROSTER_LIST_ID}>
         {roster.map(entry => (
-          <option key={entry.name} value={entry.name} />
+          <option key={entry.id} value={entry.name} />
         ))}
       </datalist>
 

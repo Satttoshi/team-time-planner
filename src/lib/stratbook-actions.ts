@@ -3,11 +3,13 @@
 import { asc, eq, max } from 'drizzle-orm';
 import {
   db,
+  players,
   stratMaps,
   strats,
   stratRows,
   stratPictures,
   type StratMap,
+  type StratColor,
   type StratRow,
   type StratRowKind,
   type StratSide,
@@ -22,6 +24,7 @@ import {
   isStratRowField,
   isStratRowKind,
   isStratSide,
+  resolveRows,
   uniqueSlug,
   type NewStratRow,
   type Stratbook,
@@ -54,29 +57,35 @@ async function guarded<T>(message: string, run: () => Promise<T>): Promise<T> {
 
 export async function getStratbook(): Promise<Stratbook> {
   return guarded('Failed to load the stratbook', async () => {
-    const [maps, stratList, rowList, pictureList] = await Promise.all([
-      db
-        .select()
-        .from(stratMaps)
-        .orderBy(asc(stratMaps.sortOrder), asc(stratMaps.id)),
-      db.select().from(strats).orderBy(asc(strats.sortOrder), asc(strats.id)),
-      db
-        .select()
-        .from(stratRows)
-        .orderBy(asc(stratRows.sortOrder), asc(stratRows.id)),
-      // never the picture data: that is served by the pictures route
-      db
-        .select({
-          id: stratPictures.id,
-          stratId: stratPictures.stratId,
-          title: stratPictures.title,
-        })
-        .from(stratPictures)
-        .orderBy(asc(stratPictures.sortOrder), asc(stratPictures.id)),
-    ]);
+    const [maps, stratList, rowList, pictureList, playerList] =
+      await Promise.all([
+        db
+          .select()
+          .from(stratMaps)
+          .orderBy(asc(stratMaps.sortOrder), asc(stratMaps.id)),
+        db.select().from(strats).orderBy(asc(strats.sortOrder), asc(strats.id)),
+        db
+          .select()
+          .from(stratRows)
+          .orderBy(asc(stratRows.sortOrder), asc(stratRows.id)),
+        // never the picture data: that is served by the pictures route
+        db
+          .select({
+            id: stratPictures.id,
+            stratId: stratPictures.stratId,
+            title: stratPictures.title,
+          })
+          .from(stratPictures)
+          .orderBy(asc(stratPictures.sortOrder), asc(stratPictures.id)),
+        db
+          .select()
+          .from(players)
+          .orderBy(asc(players.sortOrder), asc(players.id)),
+      ]);
 
     const rowsByStrat = new Map<number, StratRow[]>();
-    for (const row of rowList) {
+    // linked rows show the planner player's current name and colour
+    for (const row of resolveRows(rowList, playerList)) {
       const list = rowsByStrat.get(row.stratId) ?? [];
       list.push(row);
       rowsByStrat.set(row.stratId, list);
@@ -89,6 +98,7 @@ export async function getStratbook(): Promise<Stratbook> {
     }
 
     return {
+      players: playerList,
       maps,
       strats: stratList.map(strat => ({
         ...strat,
@@ -176,6 +186,7 @@ export async function reorderStratMaps(mapIds: number[]): Promise<void> {
 function cleanRow(row: NewStratRow): NewStratRow {
   return {
     kind: isStratRowKind(row.kind) ? row.kind : 'player',
+    playerId: Number.isInteger(row.playerId) ? row.playerId : null,
     who: String(row.who).slice(0, MAX_TEXT_LENGTH),
     position: String(row.position).slice(0, MAX_TEXT_LENGTH),
     job: String(row.job).slice(0, MAX_TEXT_LENGTH),
@@ -379,6 +390,44 @@ export async function reorderStratRows(rowIds: number[]): Promise<void> {
           .where(eq(stratRows.id, id))
       )
     );
+  });
+}
+
+// ---------- players ----------
+
+/**
+ * Links a row to a planner player (it then shows that player's name and
+ * colour) or, with null, turns it back into a free-text row. One column per
+ * write, like `updateStratRowField`.
+ */
+export async function linkStratRow(
+  rowId: number,
+  playerId: number | null
+): Promise<void> {
+  if (playerId !== null && !Number.isInteger(playerId)) {
+    throw new Error('Unknown player');
+  }
+  await guarded('Failed to save the change', async () => {
+    await db
+      .update(stratRows)
+      .set({ playerId, updatedAt: new Date() })
+      .where(eq(stratRows.id, rowId));
+  });
+}
+
+/**
+ * A planner player's marker colour. Every row linked to the player shows it,
+ * so this recolours them in all strats at once.
+ */
+export async function setPlayerColor(
+  playerId: number,
+  color: StratColor
+): Promise<void> {
+  if (!isStratColor(color)) {
+    throw new Error('Unknown colour');
+  }
+  await guarded('Failed to save the colour', async () => {
+    await db.update(players).set({ color }).where(eq(players.id, playerId));
   });
 }
 
