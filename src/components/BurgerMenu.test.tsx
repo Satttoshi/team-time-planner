@@ -115,4 +115,24 @@ describe('BurgerMenu', () => {
       screen.getByRole('heading', { name: 'Options' })
     ).toBeInTheDocument();
   });
+
+  it('reloads the player order and notifies the grid after a roster change', async () => {
+    const onPlayersReordered = vi.fn();
+    actions.togglePlayerActiveStatus.mockResolvedValue(undefined);
+    render(
+      <BurgerMenu date="2026-07-23" onPlayersReordered={onPlayersReordered} />
+    );
+    openMenu();
+
+    const orderLoads = () =>
+      actions.getPlayers.mock.calls.filter(([activeOnly]) => activeOnly).length;
+    fireEvent.click(await screen.findByTitle('Set as inactive'));
+
+    await waitFor(() => {
+      expect(onPlayersReordered).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(orderLoads()).toBe(2);
+    });
+  });
 });

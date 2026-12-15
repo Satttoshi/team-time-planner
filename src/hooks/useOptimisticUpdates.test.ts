@@ -170,3 +170,31 @@ describe('day deletion handling', () => {
     expect(result.current.optimisticData['1-19']).toBe('ready');
   });
 });
+
+describe('day deletion with a pending activity timeout', () => {
+  it('cancels the timeout so it cannot flip activity state after the wipe', () => {
+    vi.useFakeTimers();
+    try {
+      const lateActivity = vi.fn();
+      const withData = [makePlayerAvailability({ id: 1 }, { '19': 'ready' })];
+      const { result, rerender, activityTimeoutRef } = setup({
+        playerAvailabilities: withData,
+      });
+
+      act(() => result.current.applyOptimisticUpdate('1-19', 'uncertain'));
+      activityTimeoutRef.current = setTimeout(() => {
+        lateActivity();
+      }, 1000);
+
+      rerender({
+        playerAvailabilities: [makePlayerAvailability({ id: 1 }, {})],
+      });
+
+      expect(activityTimeoutRef.current).toBeNull();
+      vi.advanceTimersByTime(5000);
+      expect(lateActivity).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

@@ -20,8 +20,9 @@ export default defineConfig({
       exclude: [
         'src/**/*.test.{ts,tsx}',
         'src/test-utils/**',
-        // Next.js glue (pages, layouts, API route handlers) — covered by e2e, not unit tests
-        'src/app/**',
+        // Root layout: needs the Next.js compiler for next/font and renders <html>,
+        // which jsdom cannot mount inside a test container
+        'src/app/layout.tsx',
         // Thin wrapper around Swiper's DOM/touch engine — not meaningful in jsdom
         'src/components/SwiperContainer.tsx',
         // Database connection bootstrap (requires live DATABASE_URL)
