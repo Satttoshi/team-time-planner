@@ -335,4 +335,161 @@ describe('MapOverview', () => {
       expect(ctx.addStrat).not.toHaveBeenCalled();
     });
   });
+
+  describe('view options', () => {
+    it('switches the card size', async () => {
+      const user = userEvent.setup();
+      const { ctx } = renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+      });
+
+      expect(screen.getByRole('button', { name: 'Expanded' })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+      await user.click(screen.getByRole('button', { name: 'Compact' }));
+
+      expect(ctx.setDensity).toHaveBeenCalledWith('compact');
+    });
+
+    it('keeps every row and the note on compact cards, minus the label', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+        density: 'compact',
+      });
+
+      expect(card('Default').getByText('Hold')).toBeInTheDocument();
+      expect(
+        card('Outside rush').getByRole('link', { name: /youtube\.com/ })
+      ).toBeInTheDocument();
+      expect(card('Outside rush').queryByText('Note')).not.toBeInTheDocument();
+    });
+
+    it('toggles pictures on the cards', async () => {
+      const user = userEvent.setup();
+      const { ctx } = renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+      });
+
+      expect(screen.queryByRole('img')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Pictures' }));
+
+      expect(ctx.setShowPictures).toHaveBeenCalledWith(true);
+    });
+
+    it('renders the pictures on the card instead of counting them', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+        showPictures: true,
+      });
+
+      const thumbs = card('Outside rush').getAllByRole('button', {
+        name: /^Enlarge picture/,
+      });
+      expect(thumbs).toHaveLength(2);
+      expect(thumbs[0].querySelector('img')).toHaveAttribute(
+        'src',
+        '/stratbook/pictures/1'
+      );
+      expect(screen.queryByText(/in details/)).not.toBeInTheDocument();
+      expect(
+        card('Default').queryByRole('button', { name: /^Enlarge picture/ })
+      ).not.toBeInTheDocument();
+    });
+
+    it('enlarges a picture on click and steps to the next one', async () => {
+      const user = userEvent.setup();
+      renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+        showPictures: true,
+      });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Enlarge picture: Spawns' })
+      );
+      const dialog = within(screen.getByRole('dialog', { name: 'Spawns' }));
+      expect(dialog.getByRole('img', { name: 'Spawns' })).toBeInTheDocument();
+
+      await user.click(dialog.getByRole('button', { name: 'Next picture' }));
+      expect(screen.getByRole('dialog', { name: 'Smoke' })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('offers "only my job" once somebody is picked', async () => {
+      const user = userEvent.setup();
+      const view = renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+      });
+      expect(
+        screen.getByRole('button', { name: 'Only my job' })
+      ).toBeDisabled();
+      view.unmount();
+
+      const { ctx } = renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+        me: makePlayer({ name: 'dimi' }),
+      });
+      await user.click(screen.getByRole('button', { name: 'Only my job' }));
+
+      expect(ctx.setOnlyMine).toHaveBeenCalledWith(true);
+    });
+
+    it('lists only my rows, or the spawn rows where I have none', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+        me: makePlayer({ name: 'dimi' }),
+        onlyMine: true,
+      });
+
+      // Default: "dimi / Toby" stays, Yush goes
+      expect(card('Default').getByText('dimi / Toby')).toBeInTheDocument();
+      expect(card('Default').queryByText('Yush')).not.toBeInTheDocument();
+      // Outside rush: my fixed row wins over the spawn row
+      expect(card('Outside rush').getByText('Entry')).toBeInTheDocument();
+      expect(
+        card('Outside rush').queryByText('1st spawn')
+      ).not.toBeInTheDocument();
+      // Tower: nothing fixed for me, so the spawn rows tell me what to do
+      expect(card('Tower').getByText('first 3')).toBeInTheDocument();
+    });
+
+    it('says so when a strat has no job for me', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+        me: makePlayer({ name: 'Nobody else' }),
+        onlyMine: true,
+      });
+
+      expect(
+        card('Default').getByText('No job for you in this strat.')
+      ).toBeInTheDocument();
+      expect(card('Default').queryByText('Yush')).not.toBeInTheDocument();
+    });
+
+    it('folds a single strat down to its title', async () => {
+      const user = userEvent.setup();
+      const { ctx } = renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+        showPictures: true,
+        collapsedStrats: new Set([12]),
+      });
+
+      const folded = card('Outside rush');
+      expect(folded.queryByText('Entry')).not.toBeInTheDocument();
+      expect(folded.queryByText('Note')).not.toBeInTheDocument();
+      expect(folded.queryByRole('img')).not.toBeInTheDocument();
+      expect(
+        folded.getByRole('button', { name: 'Expand Outside rush' })
+      ).toHaveAttribute('aria-expanded', 'false');
+      // the others stay open
+      expect(card('Default').getByText('Hold')).toBeInTheDocument();
+
+      await user.click(
+        screen.getByRole('button', { name: 'Collapse Default' })
+      );
+      expect(ctx.toggleStratCollapsed).toHaveBeenCalledWith(11);
+    });
+  });
 });

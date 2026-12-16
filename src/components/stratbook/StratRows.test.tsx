@@ -66,6 +66,12 @@ const linked = makeStratRow({
   color: 'yellow',
 });
 const linkedStrat = makeStrat({ id: 13, mapId: 1, rows: [linked] });
+const dimi = makePlayer({ id: 3, name: 'Dimi', color: 'blue' });
+const pickerBook = makeStratbook({
+  maps: [map],
+  strats: [strat, other],
+  players: [tobi, benched, dimi],
+});
 
 function renderRows() {
   provider.useStratbookContext.mockReturnValue(buildStratbookContext({ book }));
@@ -214,21 +220,72 @@ describe('StratRows cells', () => {
     expect(context.setPlayerColor).not.toHaveBeenCalled();
   });
 
-  it('suggests the active planner players as names', () => {
-    const { container } = renderRows();
+  it('offers every active planner player in the picker, whoever is set', async () => {
+    setup(linkedStrat, { book: pickerBook });
+    const user = userEvent.setup();
+
+    screen.getByRole('button', { name: 'Pick player (row 1)' }).focus();
+    await user.keyboard('{Enter}');
 
     expect(
-      [...container.querySelectorAll('datalist option')].map(option =>
-        option.getAttribute('value')
-      )
-    ).toEqual(['Tobi']);
+      (await screen.findAllByRole('menuitem')).map(item => item.textContent)
+    ).toEqual(['Tobi✓', 'Dimi']);
   });
 
-  it('suggests roster names only on fixed-player rows', () => {
+  it('swaps the player of a row with one pick', async () => {
+    const context = setup(linkedStrat, { book: pickerBook });
+    const user = userEvent.setup();
+
+    screen.getByRole('button', { name: 'Pick player (row 1)' }).focus();
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('menuitem', { name: 'Dimi' }));
+
+    await waitFor(() => {
+      expect(context.setRowPlayer).toHaveBeenCalledExactlyOnceWith(300, dimi);
+    });
+  });
+
+  it('lets the same player take several rows of a strat', async () => {
+    const twice = makeStrat({
+      id: 14,
+      mapId: 1,
+      rows: [linked, makeStratRow({ id: 301, stratId: 14, who: 'Yush' })],
+    });
+    const context = setup(twice, { book: pickerBook });
+    const user = userEvent.setup();
+
+    screen.getByRole('button', { name: 'Pick player (row 2)' }).focus();
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('menuitem', { name: 'Tobi' }));
+
+    await waitFor(() => {
+      expect(context.setRowPlayer).toHaveBeenCalledExactlyOnceWith(301, tobi);
+    });
+  });
+
+  it('does nothing when the current player is picked again', async () => {
+    const context = setup(linkedStrat, { book: pickerBook });
+    const user = userEvent.setup();
+
+    screen.getByRole('button', { name: 'Pick player (row 1)' }).focus();
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('menuitem', { name: /Tobi/ }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+    expect(context.setRowPlayer).not.toHaveBeenCalled();
+  });
+
+  it('has a player picker on fixed-player rows only', () => {
     setup();
 
-    expect(screen.getByLabelText('Who (row 1)')).toHaveAttribute('list');
-    expect(screen.getByLabelText('Who (row 3)')).not.toHaveAttribute('list');
+    expect(
+      screen.getByRole('button', { name: 'Pick player (row 1)' })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Pick player (row 3)' })
+    ).not.toBeInTheDocument();
   });
 
   it('marks the row of the selected player as "You"', () => {
@@ -456,7 +513,7 @@ describe('StratRows adding rows', () => {
 
     expect(
       screen.getByText(
-        'Click any cell to edit · Enter moves down · click a marker for type and colour'
+        'Click any cell to edit · Enter moves down · ▾ swaps the player · click a marker for type and colour'
       )
     ).toBeInTheDocument();
   });

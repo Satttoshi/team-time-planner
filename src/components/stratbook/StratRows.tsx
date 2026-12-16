@@ -5,6 +5,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  ChevronDownIcon,
   Cross2Icon,
   PlusIcon,
   TrashIcon,
@@ -34,8 +35,6 @@ import {
   MARKER_CLASS,
   pendingRing,
 } from './ui';
-
-const ROSTER_LIST_ID = 'stratbook-roster';
 
 const KIND_LABEL: Record<StratRowKind, string> = {
   player: 'Fixed player',
@@ -167,6 +166,61 @@ function RowMenu({
   );
 }
 
+/**
+ * Every roster player, whoever the row has now: one click swaps the player.
+ * The same player may take several rows of a strat (handy while reshuffling).
+ */
+function PlayerPicker({
+  row,
+  index,
+  roster,
+}: {
+  row: StratRow;
+  index: number;
+  roster: Player[];
+}) {
+  const { setRowPlayer } = useStratbookContext();
+
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button
+          type="button"
+          aria-label={`Pick player (row ${index + 1})`}
+          title="Pick a player"
+          className="text-foreground-muted hover:bg-surface-elevated hover:text-foreground focus-visible:ring-ring inline-flex h-8 w-7 shrink-0 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none"
+        >
+          <ChevronDownIcon aria-hidden="true" />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="start"
+          sideOffset={4}
+          className="bg-surface-elevated border-border-elevated text-foreground z-50 max-h-80 min-w-44 overflow-y-auto rounded-md border p-1.5 shadow-lg"
+        >
+          {roster.map(player => {
+            const current = row.playerId === player.id;
+            return (
+              <DropdownMenu.Item
+                key={player.id}
+                className={clsx(menuItem, current && 'font-semibold')}
+                onSelect={() => {
+                  if (!current) setRowPlayer(row.id, player);
+                }}
+              >
+                <Marker color={player.color} kind="player" />
+                {player.name}
+                {current && <span className="ml-auto">✓</span>}
+              </DropdownMenu.Item>
+            );
+          })}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
 function Row({
   strat,
   row,
@@ -194,13 +248,12 @@ function Row({
       )}
     >
       <RowMenu strat={strat} row={row} index={index} label={label} />
-      <div className="flex min-w-0 items-center gap-1">
+      <div className="flex min-w-0 items-center gap-0.5">
         {mine && <span className="sr-only">You: </span>}
         <input
           data-field="who"
           aria-label={`Who (row ${index + 1})`}
           placeholder={row.kind === 'player' ? 'Player' : 'Spawn slot'}
-          list={row.kind === 'player' ? ROSTER_LIST_ID : undefined}
           value={row.who}
           onChange={event => {
             const value = event.target.value;
@@ -227,6 +280,9 @@ function Row({
             pendingKeys.has(`row:${row.id}:playerId`) && pendingRing
           )}
         />
+        {row.kind === 'player' && roster.length > 0 && (
+          <PlayerPicker row={row} index={index} roster={roster} />
+        )}
         {mine && (
           <span
             aria-hidden="true"
@@ -292,12 +348,6 @@ export function StratRows({ strat }: { strat: StratWithRows }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <datalist id={ROSTER_LIST_ID}>
-        {roster.map(entry => (
-          <option key={entry.id} value={entry.name} />
-        ))}
-      </datalist>
-
       <div className="border-border overflow-hidden rounded-lg border">
         <div
           aria-hidden="true"
@@ -350,7 +400,7 @@ export function StratRows({ strat }: { strat: StratWithRows }) {
         <span className="ml-auto">
           {full
             ? `${MAX_ROWS_PER_STRAT} rows is the maximum.`
-            : 'Click any cell to edit · Enter moves down · click a marker for type and colour'}
+            : 'Click any cell to edit · Enter moves down · ▾ swaps the player · click a marker for type and colour'}
         </span>
       </div>
     </div>

@@ -13,12 +13,35 @@ import { type Stratbook } from '@/lib/stratbook';
 import { StratbookProvider, useStratbookContext } from './StratbookProvider';
 
 function Probe() {
-  const { me, setMe, topSide, setTopSide, isSaving } = useStratbookContext();
+  const {
+    me,
+    setMe,
+    topSide,
+    setTopSide,
+    isSaving,
+    density,
+    setDensity,
+    showPictures,
+    setShowPictures,
+    onlyMine,
+    setOnlyMine,
+    collapsedStrats,
+    toggleStratCollapsed,
+  } = useStratbookContext();
   return (
     <div>
       <p>me: {me ? `${me.id} ${me.name}` : 'nobody'}</p>
       <p>top: {topSide}</p>
       <p>saving: {String(isSaving)}</p>
+      <p>density: {density}</p>
+      <p>pictures: {String(showPictures)}</p>
+      <p>only mine: {String(onlyMine)}</p>
+      <p>collapsed: {[...collapsedStrats].join(' ') || 'none'}</p>
+      <button onClick={() => setDensity('compact')}>compact</button>
+      <button onClick={() => setShowPictures(!showPictures)}>pictures</button>
+      <button onClick={() => setOnlyMine(!onlyMine)}>only mine</button>
+      <button onClick={() => toggleStratCollapsed(7)}>fold 7</button>
+      <button onClick={() => toggleStratCollapsed(9)}>fold 9</button>
       <button onClick={() => setMe(2)}>be Tobi</button>
       <button onClick={() => setMe(null)}>be nobody</button>
       <button onClick={() => setTopSide('CT')}>CT first</button>
@@ -140,5 +163,75 @@ describe('StratbookProvider', () => {
 
     expect(screen.getByText('me: nobody')).toBeInTheDocument();
     expect(window.localStorage.getItem('stratbook-me')).toBeNull();
+  });
+
+  describe('overview view options', () => {
+    const renderProbe = () =>
+      render(
+        <StratbookProvider>
+          <Probe />
+        </StratbookProvider>
+      );
+
+    it('starts expanded, without pictures, showing everyone, nothing folded', () => {
+      renderProbe();
+
+      expect(screen.getByText('density: expanded')).toBeInTheDocument();
+      expect(screen.getByText('pictures: false')).toBeInTheDocument();
+      expect(screen.getByText('only mine: false')).toBeInTheDocument();
+      expect(screen.getByText('collapsed: none')).toBeInTheDocument();
+    });
+
+    it('stores the card size and the pictures toggle on the device', async () => {
+      const user = userEvent.setup();
+      renderProbe();
+
+      await user.click(screen.getByRole('button', { name: 'compact' }));
+      await user.click(screen.getByRole('button', { name: 'pictures' }));
+
+      expect(screen.getByText('density: compact')).toBeInTheDocument();
+      expect(screen.getByText('pictures: true')).toBeInTheDocument();
+      expect(window.localStorage.getItem('stratbook-density')).toBe('compact');
+
+      await user.click(screen.getByRole('button', { name: 'pictures' }));
+      expect(screen.getByText('pictures: false')).toBeInTheDocument();
+    });
+
+    it('falls back to expanded for a stored size it does not know', () => {
+      window.localStorage.setItem('stratbook-density', 'huge');
+      renderProbe();
+
+      expect(screen.getByText('density: expanded')).toBeInTheDocument();
+    });
+
+    it('shows only my rows only while somebody is picked', async () => {
+      const user = userEvent.setup();
+      renderProbe();
+
+      await user.click(screen.getByRole('button', { name: 'only mine' }));
+      // remembered, but there is no "me" to filter by yet
+      expect(screen.getByText('only mine: false')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'be Tobi' }));
+      expect(screen.getByText('only mine: true')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'only mine' }));
+      expect(screen.getByText('only mine: false')).toBeInTheDocument();
+    });
+
+    it('folds and unfolds single strats, remembered per device', async () => {
+      const user = userEvent.setup();
+      renderProbe();
+
+      await user.click(screen.getByRole('button', { name: 'fold 7' }));
+      await user.click(screen.getByRole('button', { name: 'fold 9' }));
+      expect(screen.getByText('collapsed: 7 9')).toBeInTheDocument();
+      expect(window.localStorage.getItem('stratbook-collapsed')).toBe('7,9');
+
+      await user.click(screen.getByRole('button', { name: 'fold 7' }));
+      await user.click(screen.getByRole('button', { name: 'fold 9' }));
+      expect(screen.getByText('collapsed: none')).toBeInTheDocument();
+      expect(window.localStorage.getItem('stratbook-collapsed')).toBeNull();
+    });
   });
 });

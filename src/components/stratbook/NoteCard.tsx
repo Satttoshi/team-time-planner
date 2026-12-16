@@ -17,29 +17,39 @@ export function NoteCard({
   text,
   side,
   large = false,
+  compact = false,
 }: {
   text: string;
   side: StratSide;
   large?: boolean;
+  /** Overview's compact cards: no label, small text, at most two lines. */
+  compact?: boolean;
 }) {
   return (
     <div
       data-side={side}
-      className={clsx('relative z-10 rounded-md px-3 py-2', NOTE_BG[side])}
+      className={clsx(
+        'relative z-10 rounded-md',
+        compact ? 'px-2 py-1' : 'px-3 py-2',
+        NOTE_BG[side]
+      )}
     >
-      <p
-        className={clsx(
-          'text-xs font-semibold tracking-wide uppercase',
-          NOTE_LABEL[side]
-        )}
-      >
-        Note
-      </p>
+      {!compact && (
+        <p
+          className={clsx(
+            'text-xs font-semibold tracking-wide uppercase',
+            NOTE_LABEL[side]
+          )}
+        >
+          Note
+        </p>
+      )}
       <p
         className={clsx(
           'text-foreground max-w-[70ch] break-words whitespace-pre-line',
-          large ? 'text-lg' : 'text-sm'
+          large ? 'text-lg' : compact ? 'line-clamp-2 text-xs' : 'text-sm'
         )}
+        title={compact ? text : undefined}
       >
         {splitLinks(text).map((part, index) =>
           part.type === 'link' ? (
