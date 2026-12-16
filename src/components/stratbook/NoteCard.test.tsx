@@ -36,4 +36,16 @@ describe('NoteCard', () => {
       screen.getAllByRole('link').map(a => a.getAttribute('href'))
     ).toEqual(['https://a.example/x', 'https://b.example/y']);
   });
+
+  it('drops the label and clamps the text on compact cards', () => {
+    render(<NoteCard text="Bad spawns: open windows" side="T" compact />);
+
+    expect(screen.queryByText('Note')).not.toBeInTheDocument();
+    const text = screen.getByText('Bad spawns: open windows');
+    // the full note stays reachable as a tooltip
+    expect(text.closest('p')).toHaveAttribute(
+      'title',
+      'Bad spawns: open windows'
+    );
+  });
 });

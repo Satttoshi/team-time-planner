@@ -41,6 +41,14 @@ export function makeStratbookContext(
     setMe: vi.fn(),
     topSide: 'T',
     setTopSide: vi.fn(),
+    density: 'expanded',
+    setDensity: vi.fn(),
+    showPictures: false,
+    setShowPictures: vi.fn(),
+    onlyMine: false,
+    setOnlyMine: vi.fn(),
+    collapsedStrats: new Set<number>(),
+    toggleStratCollapsed: vi.fn(),
     ...overrides,
   };
 }

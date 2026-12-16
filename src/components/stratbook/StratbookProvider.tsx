@@ -4,7 +4,13 @@ import { createContext, useContext, type ReactNode } from 'react';
 import { useStratbook, type StratbookApi } from '@/hooks/useStratbook';
 import { useLocalPref } from '@/hooks/useLocalPref';
 import { type Player, type StratSide } from '@/lib/db/schema';
-import { findPlayerByName } from '@/lib/stratbook';
+import {
+  findPlayerByName,
+  isStratDensity,
+  parseIdSet,
+  serializeIdSet,
+  type StratDensity,
+} from '@/lib/stratbook';
 
 interface StratbookContextValue extends StratbookApi {
   /** The player this device belongs to; their rows are highlighted. */
@@ -13,6 +19,18 @@ interface StratbookContextValue extends StratbookApi {
   /** The side listed first on the overview. */
   topSide: StratSide;
   setTopSide: (side: StratSide) => void;
+  /** How much room a card takes on the overview. */
+  density: StratDensity;
+  setDensity: (density: StratDensity) => void;
+  /** Show a strat's pictures on its overview card. */
+  showPictures: boolean;
+  setShowPictures: (show: boolean) => void;
+  /** Overview cards list only the rows of `me` (needs `me`). */
+  onlyMine: boolean;
+  setOnlyMine: (only: boolean) => void;
+  /** Strats this device folded down to their title on the overview. */
+  collapsedStrats: ReadonlySet<number>;
+  toggleStratCollapsed: (stratId: number) => void;
 }
 
 const StratbookContext = createContext<StratbookContextValue | null>(null);
@@ -27,6 +45,17 @@ export function StratbookProvider({ children }: { children: ReactNode }) {
     findPlayerByName(players, storedMe ?? '') ??
     null;
   const [storedSide, setTopSide] = useLocalPref('stratbook-top-side');
+  const [storedDensity, setDensity] = useLocalPref('stratbook-density');
+  const [storedPictures, setStoredPictures] = useLocalPref(
+    'stratbook-show-pictures'
+  );
+  const [storedOnlyMine, setStoredOnlyMine] = useLocalPref(
+    'stratbook-only-mine'
+  );
+  const [storedCollapsed, setStoredCollapsed] = useLocalPref(
+    'stratbook-collapsed'
+  );
+  const collapsedStrats = parseIdSet(storedCollapsed);
 
   return (
     <StratbookContext.Provider
@@ -37,6 +66,19 @@ export function StratbookProvider({ children }: { children: ReactNode }) {
           setStoredMe(playerId === null ? null : String(playerId)),
         topSide: storedSide === 'CT' ? 'CT' : 'T',
         setTopSide,
+        density: isStratDensity(storedDensity) ? storedDensity : 'expanded',
+        setDensity,
+        showPictures: storedPictures === '1',
+        setShowPictures: show => setStoredPictures(show ? '1' : null),
+        // the choice is kept while nobody is picked, it just has no effect
+        onlyMine: storedOnlyMine === '1' && me !== null,
+        setOnlyMine: only => setStoredOnlyMine(only ? '1' : null),
+        collapsedStrats,
+        toggleStratCollapsed: stratId => {
+          const next = new Set(collapsedStrats);
+          if (!next.delete(stratId)) next.add(stratId);
+          setStoredCollapsed(serializeIdSet(next));
+        },
       }}
     >
       {children}

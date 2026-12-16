@@ -1,10 +1,17 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type SyntheticEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
-import { DragHandleDots2Icon, PlusIcon } from '@radix-ui/react-icons';
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  DragHandleDots2Icon,
+  ImageIcon,
+  PersonIcon,
+  PlusIcon,
+} from '@radix-ui/react-icons';
 import {
   closestCenter,
   DndContext,
@@ -27,11 +34,15 @@ import { type StratMap, type StratSide } from '@/lib/db/schema';
 import {
   getStratType,
   isMyRow,
+  rowsForMe,
+  STRAT_DENSITIES,
   stratsFor,
+  type StratDensity,
   type StratWithRows,
 } from '@/lib/stratbook';
 import { useStratbookContext } from './StratbookProvider';
 import { NoteCard } from './NoteCard';
+import { PictureLightbox, pictureUrl } from './PictureLightbox';
 import {
   buttonClass,
   HIGHLIGHT_BG,
@@ -44,6 +55,16 @@ import {
   TypeBadge,
 } from './ui';
 
+/**
+ * React events bubble out of portals, so a press in the enlarged picture
+ * (rendered elsewhere in the document) would otherwise start dragging the card.
+ */
+function isInside(event: SyntheticEvent<HTMLElement>): boolean {
+  return (
+    event.target instanceof Node && event.currentTarget.contains(event.target)
+  );
+}
+
 export function StratCard({
   strat,
   number,
@@ -53,8 +74,20 @@ export function StratCard({
   number: number;
   href: string;
 }) {
-  const { me } = useStratbookContext();
+  const {
+    me,
+    density,
+    showPictures,
+    onlyMine,
+    collapsedStrats,
+    toggleStratCollapsed,
+  } = useStratbookContext();
+  const [zoomed, setZoomed] = useState<number | null>(null);
   const pictureCount = strat.pictures.length;
+  const compact = density === 'compact';
+  const collapsed = collapsedStrats.has(strat.id);
+  const rows = onlyMine ? rowsForMe(strat.rows, me) : strat.rows;
+  const title = strat.name || 'strat';
   const {
     attributes,
     listeners,
@@ -71,10 +104,17 @@ export function StratCard({
       style={{ transform: CSS.Translate.toString(transform), transition }}
       // The whole card can be dragged with mouse or finger; keyboard users
       // use the grip button (the card itself stays a plain link).
-      onPointerDown={event => listeners?.onPointerDown?.(event)}
-      onTouchStart={event => listeners?.onTouchStart?.(event)}
+      onPointerDown={event => {
+        if (isInside(event)) listeners?.onPointerDown?.(event);
+      }}
+      onTouchStart={event => {
+        if (isInside(event)) listeners?.onTouchStart?.(event);
+      }}
       className={clsx(
-        'bg-surface border-border hover:border-primary focus-within:border-primary relative flex flex-col gap-2.5 rounded-lg border p-4 transition-colors',
+        'bg-surface border-border hover:border-primary focus-within:border-primary relative flex flex-col rounded-lg border transition-colors',
+        compact ? 'gap-1.5 p-3' : 'gap-2.5 p-4',
+        // a folded card keeps its own height next to open ones
+        collapsed && 'self-start py-2',
         isDragging && 'border-primary z-20 cursor-grabbing opacity-90 shadow-xl'
       )}
     >
@@ -88,7 +128,12 @@ export function StratCard({
         >
           {number}
         </span>
-        <h4 className="min-w-0 flex-1 text-lg leading-snug font-semibold break-words">
+        <h4
+          className={clsx(
+            'min-w-0 flex-1 leading-snug font-semibold break-words',
+            compact ? 'text-base' : 'text-lg'
+          )}
+        >
           {/* the name is the real link; its hit area covers the whole card */}
           <Link
             href={href}
@@ -101,10 +146,24 @@ export function StratCard({
         <TypeBadge type={getStratType(strat.rows)} />
         <button
           type="button"
+          aria-expanded={!collapsed}
+          aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${title}`}
+          title={collapsed ? 'Show this strat' : 'Fold this strat to its title'}
+          onClick={() => toggleStratCollapsed(strat.id)}
+          className="text-foreground-muted hover:text-foreground hover:bg-surface-elevated focus-visible:ring-ring relative z-10 -mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded focus-visible:ring-2 focus-visible:outline-none"
+        >
+          {collapsed ? (
+            <ChevronDownIcon aria-hidden="true" />
+          ) : (
+            <ChevronUpIcon aria-hidden="true" />
+          )}
+        </button>
+        <button
+          type="button"
           ref={setActivatorNodeRef}
           {...attributes}
           {...listeners}
-          aria-label={`Reorder ${strat.name || 'strat'}`}
+          aria-label={`Reorder ${title}`}
           title="Drag to reorder"
           className="text-foreground-muted hover:text-foreground focus-visible:ring-ring relative z-10 -mr-2 flex h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded focus-visible:ring-2 focus-visible:outline-none"
         >
@@ -112,9 +171,19 @@ export function StratCard({
         </button>
       </div>
 
-      {strat.rows.length > 0 && (
-        <ul className="grid grid-cols-[14px_max-content_minmax(0,1fr)] items-start gap-x-3 gap-y-1.5 sm:grid-cols-[14px_max-content_fit-content(130px)_minmax(0,1fr)]">
-          {strat.rows.map(row => {
+      {!collapsed && onlyMine && rows.length === 0 && strat.rows.length > 0 && (
+        <p className="text-foreground-muted text-sm">
+          No job for you in this strat.
+        </p>
+      )}
+      {!collapsed && rows.length > 0 && (
+        <ul
+          className={clsx(
+            'grid grid-cols-[14px_max-content_minmax(0,1fr)] items-start gap-x-3 sm:grid-cols-[14px_max-content_fit-content(130px)_minmax(0,1fr)]',
+            compact ? 'gap-y-1 text-sm' : 'gap-y-1.5'
+          )}
+        >
+          {rows.map(row => {
             const mine = isMyRow(row, me);
             // "that's me": one band across the row. The cells stretch to the
             // row height so an empty position still carries the highlight.
@@ -126,7 +195,7 @@ export function StratCard({
               );
             return (
               <li key={row.id} className="contents" data-mine={mine}>
-                <span className="flex pt-1">
+                <span className={clsx('flex', compact ? 'pt-[3px]' : 'pt-1')}>
                   <Marker color={row.color} kind={row.kind} />
                 </span>
                 <span
@@ -177,16 +246,56 @@ export function StratCard({
         </ul>
       )}
 
-      {strat.note && (
+      {!collapsed && strat.note && (
         <div className="mt-auto">
-          <NoteCard text={strat.note} side={strat.side} />
+          <NoteCard text={strat.note} side={strat.side} compact={compact} />
         </div>
       )}
-      {pictureCount > 0 && (
-        <p className="text-foreground-muted text-sm">
+      {!collapsed && pictureCount > 0 && !showPictures && (
+        <p
+          className={clsx(
+            'text-foreground-muted',
+            compact ? 'text-xs' : 'text-sm'
+          )}
+        >
           {pictureCount} {pictureCount === 1 ? 'picture' : 'pictures'} in
           details
         </p>
+      )}
+      {!collapsed && pictureCount > 0 && showPictures && (
+        <ul className="flex flex-wrap gap-2">
+          {strat.pictures.map((picture, index) => (
+            <li key={picture.id} className="relative z-10">
+              <button
+                type="button"
+                aria-label={`Enlarge picture: ${picture.title}`}
+                title={picture.title || undefined}
+                onClick={() => setZoomed(index)}
+                className="border-border hover:border-primary focus-visible:ring-ring block cursor-zoom-in overflow-hidden rounded-md border focus-visible:ring-2 focus-visible:outline-none"
+              >
+                {/* stored pictures come from our own route, not a remote host */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={pictureUrl(picture.id)}
+                  alt=""
+                  loading="lazy"
+                  draggable={false}
+                  className={clsx(
+                    'block aspect-video object-cover',
+                    compact ? 'h-16' : 'h-24'
+                  )}
+                />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {showPictures && (
+        <PictureLightbox
+          pictures={strat.pictures}
+          index={zoomed}
+          onIndexChange={setZoomed}
+        />
       )}
     </article>
   );
@@ -269,6 +378,83 @@ function Legend() {
   );
 }
 
+const DENSITY_LABEL: Record<StratDensity, string> = {
+  expanded: 'Expanded',
+  compact: 'Compact',
+};
+
+const chipClass = (on: boolean) =>
+  clsx(
+    'focus-visible:ring-ring inline-flex min-h-9 items-center gap-1.5 px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-50',
+    on
+      ? 'bg-primary text-white'
+      : 'text-foreground-secondary hover:bg-surface-elevated hover:text-foreground'
+  );
+
+/** How the cards look on this device: density, pictures, only my rows. */
+function ViewOptions() {
+  const {
+    me,
+    density,
+    setDensity,
+    showPictures,
+    setShowPictures,
+    onlyMine,
+    setOnlyMine,
+  } = useStratbookContext();
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <div
+        role="group"
+        aria-label="Card size"
+        className="border-border-elevated inline-flex overflow-hidden rounded-full border"
+      >
+        {STRAT_DENSITIES.map(option => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={density === option}
+            onClick={() => setDensity(option)}
+            className={chipClass(density === option)}
+          >
+            {DENSITY_LABEL[option]}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        aria-pressed={showPictures}
+        onClick={() => setShowPictures(!showPictures)}
+        title="Show each strat's pictures on its card; click one to enlarge it"
+        className={clsx(
+          chipClass(showPictures),
+          'border-border-elevated rounded-full border'
+        )}
+      >
+        <ImageIcon aria-hidden="true" /> Pictures
+      </button>
+      <button
+        type="button"
+        aria-pressed={onlyMine}
+        disabled={!me}
+        onClick={() => setOnlyMine(!onlyMine)}
+        title={
+          me
+            ? `Show only what ${me.name} does in each strat`
+            : 'Pick yourself under "I am" first'
+        }
+        className={clsx(
+          chipClass(onlyMine),
+          'border-border-elevated rounded-full border'
+        )}
+      >
+        <PersonIcon aria-hidden="true" /> Only my job
+      </button>
+    </div>
+  );
+}
+
 /* v8 ignore next -- only runs at the end of a real drag */
 const swallowClick = (event: MouseEvent) => event.preventDefault();
 
@@ -280,7 +466,7 @@ function SortableStrats({
   map: StratMap;
   list: StratWithRows[];
 }) {
-  const { sortStrats } = useStratbookContext();
+  const { sortStrats, density, onlyMine } = useStratbookContext();
   const sensors = useSensors(
     // a few pixels of movement start a drag, so a plain click still opens
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -326,7 +512,16 @@ function SortableStrats({
       onDragCancel={releaseClick}
     >
       <SortableContext items={ids} strategy={rectSortingStrategy}>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(420px,100%),1fr))] gap-4">
+        <div
+          className={clsx(
+            'grid',
+            // short cards keep their own height instead of matching a tall one
+            (density === 'compact' || onlyMine) && 'items-start',
+            density === 'compact'
+              ? 'grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-2.5'
+              : 'grid-cols-[repeat(auto-fill,minmax(min(420px,100%),1fr))] gap-4'
+          )}
+        >
           {list.map((strat, index) => (
             <StratCard
               key={strat.id}
@@ -376,6 +571,8 @@ export function MapOverview({ slug }: { slug: string }) {
           </span>
         </div>
       </div>
+
+      <ViewOptions />
 
       <div className="grid grid-cols-1 gap-6 @min-[1700px]:grid-cols-2 @min-[1700px]:items-start">
         {order.map(side => {

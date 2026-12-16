@@ -15,7 +15,11 @@ import {
   isStratField,
   isStratRowField,
   isStratRowKind,
+  isStratDensity,
   isStratSide,
+  parseIdSet,
+  rowsForMe,
+  serializeIdSet,
   linkLabel,
   resolveBook,
   resolveRows,
@@ -296,5 +300,58 @@ describe('type guards', () => {
     expect(isPictureMimeType('image/svg+xml')).toBe(false);
     expect(isStratSide(undefined)).toBe(false);
     expect(isStratColor(3)).toBe(false);
+  });
+});
+
+describe('isStratDensity', () => {
+  it('knows the two card sizes and nothing else', () => {
+    expect(isStratDensity('compact')).toBe(true);
+    expect(isStratDensity('expanded')).toBe(true);
+    expect(isStratDensity('tiny')).toBe(false);
+    expect(isStratDensity(null)).toBe(false);
+  });
+});
+
+describe('rowsForMe', () => {
+  const dimi = makePlayer({ id: 1, name: 'Dimi' });
+  const mine = makeStratRow({ playerId: 1, who: 'Dimi' });
+  const shared = makeStratRow({ who: 'dimi / Toby' });
+  const other = makeStratRow({ who: 'Yush' });
+  const spawn = makeStratRow({ kind: 'spawn', who: '1st spawn' });
+
+  it('keeps only my rows, linked or named', () => {
+    expect(rowsForMe([other, mine, spawn, shared], dimi)).toEqual([
+      mine,
+      shared,
+    ]);
+  });
+
+  it('falls back to the spawn rows when none is mine', () => {
+    expect(rowsForMe([other, spawn], dimi)).toEqual([spawn]);
+  });
+
+  it('is empty when the strat has nothing for me', () => {
+    expect(rowsForMe([other], dimi)).toEqual([]);
+  });
+
+  it('keeps every row while nobody is picked', () => {
+    expect(rowsForMe([other, spawn], null)).toEqual([other, spawn]);
+  });
+});
+
+describe('parseIdSet / serializeIdSet', () => {
+  it('round-trips a set of ids', () => {
+    const ids = parseIdSet('3,11');
+    expect([...ids]).toEqual([3, 11]);
+    expect(serializeIdSet(ids)).toBe('3,11');
+  });
+
+  it('drops whatever is not a positive whole number', () => {
+    expect([...parseIdSet('4,,x, ,1.5,-2,0,7')]).toEqual([4, 7]);
+  });
+
+  it('treats nothing stored as an empty set, and stores nothing for one', () => {
+    expect(parseIdSet(null).size).toBe(0);
+    expect(serializeIdSet(new Set())).toBeNull();
   });
 });

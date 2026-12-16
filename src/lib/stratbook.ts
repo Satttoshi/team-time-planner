@@ -239,3 +239,40 @@ export function linkLabel(url: string): string {
     return url;
   }
 }
+
+// ---------- overview view options (kept per device) ----------
+
+export const STRAT_DENSITIES = ['expanded', 'compact'] as const;
+export type StratDensity = (typeof STRAT_DENSITIES)[number];
+
+export const isStratDensity = (value: unknown): value is StratDensity =>
+  includes(STRAT_DENSITIES, value);
+
+/**
+ * The rows that tell `me` what to do, for the overview's "only me" option:
+ * the rows I take. Without one, my job depends on the spawn, so the spawn
+ * rows are shown. Nobody picked = every row.
+ */
+export function rowsForMe<
+  T extends Pick<StratRow, 'kind' | 'who' | 'playerId'>,
+>(rows: T[], me: Pick<Player, 'id' | 'name'> | null): T[] {
+  if (!me) return rows;
+  const mine = rows.filter(row => isMyRow(row, me));
+  return mine.length > 0 ? mine : rows.filter(row => row.kind === 'spawn');
+}
+
+/** "3,11" → {3, 11}; anything that is not a positive whole number is dropped. */
+export function parseIdSet(value: string | null): Set<number> {
+  const ids = new Set<number>();
+  for (const part of (value ?? '').split(',')) {
+    const id = Number(part);
+    if (part.trim() !== '' && Number.isInteger(id) && id > 0) ids.add(id);
+  }
+  return ids;
+}
+
+/** The reverse of `parseIdSet`; null for an empty set (nothing to store). */
+export function serializeIdSet(ids: Iterable<number>): string | null {
+  const list = [...ids];
+  return list.length > 0 ? list.join(',') : null;
+}
