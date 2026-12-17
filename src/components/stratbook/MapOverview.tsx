@@ -187,8 +187,11 @@ export function StratCard({
         >
           {rows.map(row => {
             const mine = isMyRow(row, me);
-            // "that's me": one band across the row. The cells stretch to the
-            // row height so an empty position still carries the highlight.
+            // "that's me": one band across the whole row, marker included. It
+            // reaches 6px past the text on both sides, exactly like the note
+            // below, so the two tinted blocks share their edges. The cells
+            // stretch to the row height so an empty position still carries
+            // the highlight.
             const band =
               mine &&
               clsx(
@@ -197,14 +200,27 @@ export function StratCard({
               );
             return (
               <li key={row.id} className="contents" data-mine={mine}>
-                <span className={clsx('flex', compact ? 'pt-[3px]' : 'pt-1')}>
+                <span
+                  className={clsx(
+                    'flex',
+                    mine
+                      ? clsx(
+                          HIGHLIGHT_BG[strat.side],
+                          '-mx-1.5 -my-0.5 self-stretch rounded-l-md px-1.5 pb-0.5',
+                          compact ? 'pt-[5px]' : 'pt-1.5'
+                        )
+                      : compact
+                        ? 'pt-[3px]'
+                        : 'pt-1'
+                  )}
+                >
                   <Marker color={row.color} kind={row.kind} />
                 </span>
                 <span
                   className={clsx(
                     'font-semibold',
                     band,
-                    mine && '-mx-1.5 rounded-l px-1.5'
+                    mine && '-mx-1.5 px-1.5'
                   )}
                 >
                   <span className="sr-only">
@@ -218,7 +234,7 @@ export function StratCard({
                     'col-start-3 flex min-w-0 flex-wrap gap-x-2 sm:contents',
                     mine && HIGHLIGHT_BG_PHONE[strat.side],
                     mine &&
-                      'max-sm:-mx-1.5 max-sm:-my-0.5 max-sm:self-stretch max-sm:rounded-r max-sm:px-1.5 max-sm:py-0.5 max-sm:font-semibold'
+                      'max-sm:-mx-1.5 max-sm:-my-0.5 max-sm:self-stretch max-sm:rounded-r-md max-sm:px-1.5 max-sm:py-0.5 max-sm:font-semibold'
                   )}
                 >
                   <span
@@ -234,7 +250,7 @@ export function StratCard({
                   <span
                     className={clsx(
                       'min-w-0 break-words',
-                      mine && 'sm:-mx-1.5 sm:rounded-r sm:px-1.5',
+                      mine && 'sm:-mx-1.5 sm:rounded-r-md sm:px-1.5',
                       mine && 'max-sm:bg-transparent',
                       band
                     )}
@@ -249,7 +265,7 @@ export function StratCard({
       )}
 
       {!collapsed && strat.note && (
-        <div className="mt-auto">
+        <div className="-mx-1.5 mt-auto">
           <NoteCard text={strat.note} side={strat.side} compact={compact} />
         </div>
       )}
