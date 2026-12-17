@@ -167,22 +167,33 @@ describe('StratbookShell', () => {
     });
   });
 
-  describe('side toggle', () => {
-    it('marks the side that is on top and switches on click', async () => {
-      const user = userEvent.setup();
-      const { ctx } = renderWithStratbook(shell, {
-        book: bookWithRoster(),
-        topSide: 'CT',
-      });
+  describe('on a phone', () => {
+    it('keeps the map that is open in view in the scrolling map row', () => {
+      nav.params.map = 'nuke';
+      const scrolled: string[] = [];
+      const original = HTMLElement.prototype.scrollIntoView;
+      HTMLElement.prototype.scrollIntoView = function scrollIntoView() {
+        scrolled.push(this.textContent ?? '');
+      };
+      try {
+        renderWithStratbook(shell, { book: bookWithRoster() });
+      } finally {
+        HTMLElement.prototype.scrollIntoView = original;
+        delete nav.params.map;
+      }
 
-      const group = screen.getByRole('group', { name: 'Side shown on top' });
-      const t = within(group).getByRole('button', { name: 'T on top' });
-      const ct = within(group).getByRole('button', { name: 'CT on top' });
-      expect(t).toHaveAttribute('aria-pressed', 'false');
-      expect(ct).toHaveAttribute('aria-pressed', 'true');
+      expect(scrolled).toEqual(['Nuke']);
+    });
 
-      await user.click(t);
-      expect(ctx.setTopSide).toHaveBeenCalledWith('T');
+    it('always spells out trouble, also where "Saved" is just a dot', () => {
+      const view = renderWithStratbook(shell, { book: bookWithRoster() });
+      expect(screen.getByText('Saved').className).toContain('max-sm:sr-only');
+      view.unmount();
+
+      renderWithStratbook(shell, { book: bookWithRoster(), loadFailed: true });
+      expect(screen.getByText('Offline – retrying').className).not.toContain(
+        'sr-only'
+      );
     });
   });
 });

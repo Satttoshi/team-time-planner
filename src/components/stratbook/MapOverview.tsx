@@ -30,7 +30,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { type StratMap, type StratSide } from '@/lib/db/schema';
+import { STRAT_SIDES, type StratMap, type StratSide } from '@/lib/db/schema';
 import {
   getStratType,
   isMyRow,
@@ -414,6 +414,8 @@ function ViewOptions({ stratIds }: { stratIds: number[] }) {
   const {
     collapsedStrats,
     setStratsCollapsed,
+    topSide,
+    setTopSide,
     me,
     density,
     setDensity,
@@ -441,6 +443,23 @@ function ViewOptions({ stratIds }: { stratIds: number[] }) {
             className={chipClass(density === option)}
           >
             {DENSITY_LABEL[option]}
+          </button>
+        ))}
+      </div>
+      <div
+        role="group"
+        aria-label="Side shown on top"
+        className="border-border-elevated inline-flex overflow-hidden rounded-full border"
+      >
+        {STRAT_SIDES.map(side => (
+          <button
+            key={side}
+            type="button"
+            aria-pressed={topSide === side}
+            onClick={() => setTopSide(side)}
+            className={chipClass(topSide === side)}
+          >
+            {side} on top
           </button>
         ))}
       </div>
@@ -631,8 +650,11 @@ export function MapOverview({ slug }: { slug: string }) {
         <div className="text-foreground-secondary flex flex-wrap items-center gap-4 text-sm">
           <Legend />
           <span>
-            {total} {total === 1 ? 'strat' : 'strats'} · click to open, drag to
-            reorder
+            {total} {total === 1 ? 'strat' : 'strats'}
+            <span className="max-sm:hidden">
+              {' '}
+              · click to open, drag to reorder
+            </span>
           </span>
         </div>
       </div>
