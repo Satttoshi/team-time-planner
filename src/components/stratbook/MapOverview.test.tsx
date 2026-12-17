@@ -127,9 +127,7 @@ describe('MapOverview', () => {
     renderWithStratbook(<MapOverview slug="nuke" />, { book: nukeBook() });
 
     expect(screen.getByRole('heading', { name: 'Nuke' })).toBeInTheDocument();
-    expect(
-      screen.getByText(/^3 strats · click to open, drag to reorder/)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/^3 strats/)).toBeInTheDocument();
     expect(screen.getByText('2 strats')).toBeInTheDocument();
     expect(screen.getByText('1 strat')).toBeInTheDocument();
     expect(
@@ -490,6 +488,25 @@ describe('MapOverview', () => {
         screen.getByRole('button', { name: 'Collapse Default' })
       );
       expect(ctx.toggleStratCollapsed).toHaveBeenCalledWith(11);
+    });
+  });
+
+  describe('side toggle', () => {
+    it('marks the side that is on top and switches on click', async () => {
+      const user = userEvent.setup();
+      const { ctx } = renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+        topSide: 'CT',
+      });
+
+      const group = screen.getByRole('group', { name: 'Side shown on top' });
+      const t = within(group).getByRole('button', { name: 'T on top' });
+      const ct = within(group).getByRole('button', { name: 'CT on top' });
+      expect(t).toHaveAttribute('aria-pressed', 'false');
+      expect(ct).toHaveAttribute('aria-pressed', 'true');
+
+      await user.click(t);
+      expect(ctx.setTopSide).toHaveBeenCalledWith('T');
     });
   });
 

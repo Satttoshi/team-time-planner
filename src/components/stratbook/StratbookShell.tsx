@@ -1,12 +1,11 @@
 'use client';
 
-import { type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { clsx } from 'clsx';
 import { ArrowLeftIcon, Cross2Icon } from '@radix-ui/react-icons';
 import { getRoster } from '@/lib/stratbook';
-import { STRAT_SIDES } from '@/lib/db/schema';
 import { useStratbookContext } from './StratbookProvider';
 import { ManageMapsDialog } from './ManageMapsDialog';
 import { MARKER_CLASS, Spinner } from './ui';
@@ -34,7 +33,8 @@ function SyncStatus() {
               : 'bg-status-ready'
         )}
       />
-      {label}
+      {/* on a phone the dot alone says "saved"; trouble is always spelled out */}
+      <span className={clsx(!loadFailed && 'max-sm:sr-only')}>{label}</span>
     </span>
   );
 }
@@ -80,37 +80,19 @@ function MePicker() {
   );
 }
 
-function SideToggle() {
-  const { topSide, setTopSide } = useStratbookContext();
-  return (
-    <div
-      role="group"
-      aria-label="Side shown on top"
-      className="border-border-elevated inline-flex overflow-hidden rounded-full border"
-    >
-      {STRAT_SIDES.map(side => (
-        <button
-          key={side}
-          type="button"
-          aria-pressed={topSide === side}
-          onClick={() => setTopSide(side)}
-          className={clsx(
-            'focus-visible:ring-ring min-h-9 px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset',
-            topSide === side
-              ? 'bg-primary text-white'
-              : 'text-foreground-secondary hover:bg-surface-elevated'
-          )}
-        >
-          {side} on top
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function StratbookShell({ children }: { children: ReactNode }) {
   const { book, saveError, dismissSaveError } = useStratbookContext();
   const params = useParams<{ map?: string }>();
+  // On a phone the maps are one row that scrolls sideways: keep the open
+  // map in view.
+  const currentMap = useRef<HTMLAnchorElement | null>(null);
+  const loaded = book !== null;
+  useEffect(() => {
+    currentMap.current?.scrollIntoView?.({
+      inline: 'center',
+      block: 'nearest',
+    });
+  }, [params.map, loaded]);
 
   return (
     <div className="bg-background text-foreground min-h-screen">
@@ -128,17 +110,18 @@ export function StratbookShell({ children }: { children: ReactNode }) {
 
         <nav
           aria-label="Map"
-          className="flex flex-1 flex-wrap items-center gap-2 sm:pl-2"
+          className="-mx-4 flex w-full [scrollbar-width:none] items-center gap-2 overflow-x-auto px-4 pb-1 max-sm:order-last sm:mx-0 sm:w-auto sm:flex-1 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 sm:pl-2"
         >
           {book?.maps.map(map => {
             const current = params.map === map.slug;
             return (
               <Link
                 key={map.id}
+                ref={current ? currentMap : undefined}
                 href={`/stratbook/${map.slug}`}
                 aria-current={current ? 'page' : undefined}
                 className={clsx(
-                  'focus-visible:ring-ring inline-flex min-h-9 items-center rounded-full border px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none',
+                  'focus-visible:ring-ring inline-flex min-h-9 shrink-0 items-center rounded-full border px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none',
                   current
                     ? 'border-primary bg-primary text-white'
                     : 'border-border-elevated text-foreground-secondary hover:bg-surface-elevated hover:text-foreground'
@@ -151,10 +134,9 @@ export function StratbookShell({ children }: { children: ReactNode }) {
           {book && <ManageMapsDialog />}
         </nav>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-3 max-sm:ml-auto">
           <SyncStatus />
           <MePicker />
-          <SideToggle />
         </div>
       </header>
 
