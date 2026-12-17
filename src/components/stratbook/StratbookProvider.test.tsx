@@ -27,6 +27,7 @@ function Probe() {
     setOnlyMine,
     collapsedStrats,
     toggleStratCollapsed,
+    setStratsCollapsed,
   } = useStratbookContext();
   return (
     <div>
@@ -42,6 +43,10 @@ function Probe() {
       <button onClick={() => setOnlyMine(!onlyMine)}>only mine</button>
       <button onClick={() => toggleStratCollapsed(7)}>fold 7</button>
       <button onClick={() => toggleStratCollapsed(9)}>fold 9</button>
+      <button onClick={() => setStratsCollapsed([7, 8], true)}>fold 7+8</button>
+      <button onClick={() => setStratsCollapsed([7, 8], false)}>
+        unfold 7+8
+      </button>
       <button onClick={() => setMe(2)}>be Tobi</button>
       <button onClick={() => setMe(null)}>be nobody</button>
       <button onClick={() => setTopSide('CT')}>CT first</button>
@@ -232,6 +237,21 @@ describe('StratbookProvider', () => {
       await user.click(screen.getByRole('button', { name: 'fold 9' }));
       expect(screen.getByText('collapsed: none')).toBeInTheDocument();
       expect(window.localStorage.getItem('stratbook-collapsed')).toBeNull();
+    });
+
+    it('folds and unfolds several strats at once, leaving the others alone', async () => {
+      const user = userEvent.setup();
+      renderProbe();
+
+      await user.click(screen.getByRole('button', { name: 'fold 9' }));
+      await user.click(screen.getByRole('button', { name: 'fold 7+8' }));
+      expect(screen.getByText('collapsed: 9 7 8')).toBeInTheDocument();
+
+      // folding again changes nothing; unfolding keeps strat 9 folded
+      await user.click(screen.getByRole('button', { name: 'fold 7+8' }));
+      expect(screen.getByText('collapsed: 9 7 8')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'unfold 7+8' }));
+      expect(screen.getByText('collapsed: 9')).toBeInTheDocument();
     });
   });
 });

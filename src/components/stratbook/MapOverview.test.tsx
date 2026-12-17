@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   makePlayer,
@@ -490,6 +490,120 @@ describe('MapOverview', () => {
         screen.getByRole('button', { name: 'Collapse Default' })
       );
       expect(ctx.toggleStratCollapsed).toHaveBeenCalledWith(11);
+    });
+  });
+
+  describe('folding every strat', () => {
+    it('folds all strats of this map, and only this map', async () => {
+      const user = userEvent.setup();
+      const { ctx } = renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+        collapsedStrats: new Set([12]),
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Fold all' }));
+
+      expect(ctx.setStratsCollapsed).toHaveBeenCalledWith([11, 12, 13], true);
+    });
+
+    it('offers to unfold once everything is folded', async () => {
+      const user = userEvent.setup();
+      const { ctx } = renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: nukeBook(),
+        collapsedStrats: new Set([11, 12, 13]),
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Unfold all' }));
+
+      expect(ctx.setStratsCollapsed).toHaveBeenCalledWith([11, 12, 13], false);
+    });
+
+    it('has nothing to fold on a map without strats', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: makeStratbook({ maps: [nuke] }),
+      });
+
+      expect(screen.getByRole('button', { name: 'Fold all' })).toBeDisabled();
+    });
+  });
+
+  describe('packed columns', () => {
+    type Report = (entries: { contentRect: { width: number } }[]) => void;
+    const observers: Report[] = [];
+
+    beforeEach(() => {
+      observers.length = 0;
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(report: Report) {
+            observers.push(report);
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        }
+      );
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const resizeTo = (width: number) =>
+      act(() => {
+        for (const report of observers) report([{ contentRect: { width } }]);
+      });
+
+    const tColumns = () => {
+      const grid = screen
+        .getByRole('link', { name: 'A' })
+        .closest('[data-columns]');
+      if (!grid) throw new Error('no grid');
+      return [...grid.children].map(column =>
+        within(column instanceof HTMLElement ? column : document.body)
+          .getAllByRole('heading', { level: 4 })
+          .map(heading => heading.textContent)
+      );
+    };
+
+    const fiveStrats = () =>
+      makeStratbook({
+        maps: [nuke],
+        strats: ['A', 'B', 'C', 'D', 'E'].map((name, index) =>
+          makeStrat({ id: 40 + index, mapId: 1, side: 'T', name })
+        ),
+      });
+
+    it('stacks everything in one column until the width is known', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, { book: fiveStrats() });
+
+      expect(tColumns()).toEqual([['A', 'B', 'C', 'D', 'E']]);
+    });
+
+    it('deals the cards across as many columns as fit, numbers unchanged', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, { book: fiveStrats() });
+
+      resizeTo(900);
+      expect(tColumns()).toEqual([
+        ['A', 'C', 'E'],
+        ['B', 'D'],
+      ]);
+      // "D" is still strat 4, although it now sits second in its column
+      expect(card('D').getByText('4')).toBeInTheDocument();
+
+      resizeTo(1400);
+      expect(tColumns()).toEqual([['A', 'D'], ['B', 'E'], ['C']]);
+    });
+
+    it('fits more columns of the narrower compact cards', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: fiveStrats(),
+        density: 'compact',
+      });
+
+      // two expanded cards would fit here, but three compact ones do
+      resizeTo(950);
+      expect(tColumns()).toEqual([['A', 'D'], ['B', 'E'], ['C']]);
     });
   });
 });

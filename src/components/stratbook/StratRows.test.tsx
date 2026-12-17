@@ -73,11 +73,6 @@ const pickerBook = makeStratbook({
   players: [tobi, benched, dimi],
 });
 
-function renderRows() {
-  provider.useStratbookContext.mockReturnValue(buildStratbookContext({ book }));
-  return render(<StratRows strat={strat} />);
-}
-
 function setup(
   shown: StratWithRows = strat,
   overrides: Parameters<typeof buildStratbookContext>[0] = {}

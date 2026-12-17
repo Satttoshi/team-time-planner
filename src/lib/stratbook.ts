@@ -276,3 +276,31 @@ export function serializeIdSet(ids: Iterable<number>): string | null {
   const list = [...ids];
   return list.length > 0 ? list.join(',') : null;
 }
+
+/** How many columns of at least `minWidth` fit into `width` (never fewer than one). */
+export function columnCount(
+  width: number,
+  minWidth: number,
+  gap: number
+): number {
+  return Math.max(1, Math.floor((width + gap) / (minWidth + gap)));
+}
+
+/**
+ * Deals `items` into `count` columns, left to right, so the first row still
+ * reads 1, 2, 3 while every column stacks its own cards without gaps. Each
+ * entry keeps the item's place in the original list.
+ */
+export function dealIntoColumns<T>(
+  items: T[],
+  count: number
+): { item: T; index: number }[][] {
+  const columns: { item: T; index: number }[][] = Array.from(
+    { length: Math.max(1, count) },
+    () => []
+  );
+  items.forEach((item, index) => {
+    columns[index % columns.length].push({ item, index });
+  });
+  return columns;
+}

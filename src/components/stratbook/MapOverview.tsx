@@ -34,12 +34,15 @@ import { type StratMap, type StratSide } from '@/lib/db/schema';
 import {
   getStratType,
   isMyRow,
+  columnCount,
+  dealIntoColumns,
   rowsForMe,
   STRAT_DENSITIES,
   stratsFor,
   type StratDensity,
   type StratWithRows,
 } from '@/lib/stratbook';
+import { useElementWidth } from '@/hooks/useElementWidth';
 import { useStratbookContext } from './StratbookProvider';
 import { NoteCard } from './NoteCard';
 import { PictureLightbox, pictureUrl } from './PictureLightbox';
@@ -113,8 +116,7 @@ export function StratCard({
       className={clsx(
         'bg-surface border-border hover:border-primary focus-within:border-primary relative flex flex-col rounded-lg border transition-colors',
         compact ? 'gap-1.5 p-3' : 'gap-2.5 p-4',
-        // a folded card keeps its own height next to open ones
-        collapsed && 'self-start py-2',
+        collapsed && 'py-2',
         isDragging && 'border-primary z-20 cursor-grabbing opacity-90 shadow-xl'
       )}
     >
@@ -185,8 +187,11 @@ export function StratCard({
         >
           {rows.map(row => {
             const mine = isMyRow(row, me);
-            // "that's me": one band across the row. The cells stretch to the
-            // row height so an empty position still carries the highlight.
+            // "that's me": one band across the whole row, marker included. It
+            // reaches 6px past the text on both sides, exactly like the note
+            // below, so the two tinted blocks share their edges. The cells
+            // stretch to the row height so an empty position still carries
+            // the highlight.
             const band =
               mine &&
               clsx(
@@ -195,14 +200,27 @@ export function StratCard({
               );
             return (
               <li key={row.id} className="contents" data-mine={mine}>
-                <span className={clsx('flex', compact ? 'pt-[3px]' : 'pt-1')}>
+                <span
+                  className={clsx(
+                    'flex',
+                    mine
+                      ? clsx(
+                          HIGHLIGHT_BG[strat.side],
+                          '-mx-1.5 -my-0.5 self-stretch rounded-l-md px-1.5 pb-0.5',
+                          compact ? 'pt-[5px]' : 'pt-1.5'
+                        )
+                      : compact
+                        ? 'pt-[3px]'
+                        : 'pt-1'
+                  )}
+                >
                   <Marker color={row.color} kind={row.kind} />
                 </span>
                 <span
                   className={clsx(
                     'font-semibold',
                     band,
-                    mine && '-mx-1.5 rounded-l px-1.5'
+                    mine && '-mx-1.5 px-1.5'
                   )}
                 >
                   <span className="sr-only">
@@ -216,7 +234,7 @@ export function StratCard({
                     'col-start-3 flex min-w-0 flex-wrap gap-x-2 sm:contents',
                     mine && HIGHLIGHT_BG_PHONE[strat.side],
                     mine &&
-                      'max-sm:-mx-1.5 max-sm:-my-0.5 max-sm:self-stretch max-sm:rounded-r max-sm:px-1.5 max-sm:py-0.5 max-sm:font-semibold'
+                      'max-sm:-mx-1.5 max-sm:-my-0.5 max-sm:self-stretch max-sm:rounded-r-md max-sm:px-1.5 max-sm:py-0.5 max-sm:font-semibold'
                   )}
                 >
                   <span
@@ -232,7 +250,7 @@ export function StratCard({
                   <span
                     className={clsx(
                       'min-w-0 break-words',
-                      mine && 'sm:-mx-1.5 sm:rounded-r sm:px-1.5',
+                      mine && 'sm:-mx-1.5 sm:rounded-r-md sm:px-1.5',
                       mine && 'max-sm:bg-transparent',
                       band
                     )}
@@ -247,7 +265,7 @@ export function StratCard({
       )}
 
       {!collapsed && strat.note && (
-        <div className="mt-auto">
+        <div className="-mx-1.5 mt-auto">
           <NoteCard text={strat.note} side={strat.side} compact={compact} />
         </div>
       )}
@@ -392,8 +410,10 @@ const chipClass = (on: boolean) =>
   );
 
 /** How the cards look on this device: density, pictures, only my rows. */
-function ViewOptions() {
+function ViewOptions({ stratIds }: { stratIds: number[] }) {
   const {
+    collapsedStrats,
+    setStratsCollapsed,
     me,
     density,
     setDensity,
@@ -402,6 +422,8 @@ function ViewOptions() {
     onlyMine,
     setOnlyMine,
   } = useStratbookContext();
+  const allFolded =
+    stratIds.length > 0 && stratIds.every(id => collapsedStrats.has(id));
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -451,9 +473,39 @@ function ViewOptions() {
       >
         <PersonIcon aria-hidden="true" /> Only my job
       </button>
+      <button
+        type="button"
+        disabled={stratIds.length === 0}
+        onClick={() => setStratsCollapsed(stratIds, !allFolded)}
+        title={
+          allFolded
+            ? 'Open every strat of this map'
+            : 'Fold every strat of this map to its title'
+        }
+        className={clsx(
+          chipClass(false),
+          'border-border-elevated rounded-full border'
+        )}
+      >
+        {allFolded ? (
+          <>
+            <ChevronDownIcon aria-hidden="true" /> Unfold all
+          </>
+        ) : (
+          <>
+            <ChevronUpIcon aria-hidden="true" /> Fold all
+          </>
+        )}
+      </button>
     </div>
   );
 }
+
+/** Narrowest a card may get, and the space between cards (px). */
+const CARD_LAYOUT: Record<StratDensity, { minWidth: number; gap: number }> = {
+  expanded: { minWidth: 420, gap: 16 },
+  compact: { minWidth: 300, gap: 10 },
+};
 
 /* v8 ignore next -- only runs at the end of a real drag */
 const swallowClick = (event: MouseEvent) => event.preventDefault();
@@ -466,7 +518,13 @@ function SortableStrats({
   map: StratMap;
   list: StratWithRows[];
 }) {
-  const { sortStrats, density, onlyMine } = useStratbookContext();
+  const { sortStrats, density } = useStratbookContext();
+  const [gridRef, width] = useElementWidth<HTMLDivElement>();
+  const layout = CARD_LAYOUT[density];
+  const columns = dealIntoColumns(
+    list,
+    columnCount(width, layout.minWidth, layout.gap)
+  );
   const sensors = useSensors(
     // a few pixels of movement start a drag, so a plain click still opens
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -512,23 +570,30 @@ function SortableStrats({
       onDragCancel={releaseClick}
     >
       <SortableContext items={ids} strategy={rectSortingStrategy}>
+        {/* Packed columns: a folded or short card never leaves a hole, the
+            card below it moves up. Cards are dealt left to right, so the top
+            row still reads 1, 2, 3. */}
         <div
-          className={clsx(
-            'grid',
-            // short cards keep their own height instead of matching a tall one
-            (density === 'compact' || onlyMine) && 'items-start',
-            density === 'compact'
-              ? 'grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-2.5'
-              : 'grid-cols-[repeat(auto-fill,minmax(min(420px,100%),1fr))] gap-4'
-          )}
+          ref={gridRef}
+          data-columns={columns.length}
+          className="flex items-start"
+          style={{ gap: layout.gap }}
         >
-          {list.map((strat, index) => (
-            <StratCard
-              key={strat.id}
-              strat={strat}
-              number={index + 1}
-              href={`/stratbook/${map.slug}/${strat.id}`}
-            />
+          {columns.map((column, columnIndex) => (
+            <div
+              key={columnIndex}
+              className="flex min-w-0 flex-1 flex-col"
+              style={{ gap: layout.gap }}
+            >
+              {column.map(({ item: strat, index }) => (
+                <StratCard
+                  key={strat.id}
+                  strat={strat}
+                  number={index + 1}
+                  href={`/stratbook/${map.slug}/${strat.id}`}
+                />
+              ))}
+            </div>
           ))}
         </div>
       </SortableContext>
@@ -572,7 +637,11 @@ export function MapOverview({ slug }: { slug: string }) {
         </div>
       </div>
 
-      <ViewOptions />
+      <ViewOptions
+        stratIds={book.strats
+          .filter(strat => strat.mapId === map.id)
+          .map(strat => strat.id)}
+      />
 
       <div className="grid grid-cols-1 gap-6 @min-[1700px]:grid-cols-2 @min-[1700px]:items-start">
         {order.map(side => {
