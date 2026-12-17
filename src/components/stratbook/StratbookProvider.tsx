@@ -31,6 +31,8 @@ interface StratbookContextValue extends StratbookApi {
   /** Strats this device folded down to their title on the overview. */
   collapsedStrats: ReadonlySet<number>;
   toggleStratCollapsed: (stratId: number) => void;
+  /** Folds (or unfolds) several strats at once, e.g. a whole map. */
+  setStratsCollapsed: (stratIds: number[], collapsed: boolean) => void;
 }
 
 const StratbookContext = createContext<StratbookContextValue | null>(null);
@@ -74,6 +76,14 @@ export function StratbookProvider({ children }: { children: ReactNode }) {
         onlyMine: storedOnlyMine === '1' && me !== null,
         setOnlyMine: only => setStoredOnlyMine(only ? '1' : null),
         collapsedStrats,
+        setStratsCollapsed: (stratIds, collapsed) => {
+          const next = new Set(collapsedStrats);
+          for (const id of stratIds) {
+            if (collapsed) next.add(id);
+            else next.delete(id);
+          }
+          setStoredCollapsed(serializeIdSet(next));
+        },
         toggleStratCollapsed: stratId => {
           const next = new Set(collapsedStrats);
           if (!next.delete(stratId)) next.add(stratId);

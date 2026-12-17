@@ -49,6 +49,7 @@ export function makeStratbookContext(
     setOnlyMine: vi.fn(),
     collapsedStrats: new Set<number>(),
     toggleStratCollapsed: vi.fn(),
+    setStratsCollapsed: vi.fn(),
     ...overrides,
   };
 }

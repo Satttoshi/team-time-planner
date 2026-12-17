@@ -6,6 +6,8 @@ import {
   makeStratbook,
 } from '@/test-utils/factories';
 import {
+  columnCount,
+  dealIntoColumns,
   findPlayerByName,
   getRoster,
   getStratType,
@@ -353,5 +355,43 @@ describe('parseIdSet / serializeIdSet', () => {
   it('treats nothing stored as an empty set, and stores nothing for one', () => {
     expect(parseIdSet(null).size).toBe(0);
     expect(serializeIdSet(new Set())).toBeNull();
+  });
+});
+
+describe('columnCount', () => {
+  it('fits as many columns of the minimum width as there is room for', () => {
+    expect(columnCount(420, 420, 16)).toBe(1);
+    expect(columnCount(855, 420, 16)).toBe(1);
+    expect(columnCount(856, 420, 16)).toBe(2);
+    expect(columnCount(1300, 300, 10)).toBe(4);
+  });
+
+  it('is one column on a narrow or not yet measured element', () => {
+    expect(columnCount(0, 420, 16)).toBe(1);
+    expect(columnCount(200, 420, 16)).toBe(1);
+  });
+});
+
+describe('dealIntoColumns', () => {
+  it('deals left to right, so the top row keeps the reading order', () => {
+    const columns = dealIntoColumns(['a', 'b', 'c', 'd', 'e'], 3);
+
+    expect(columns.map(column => column.map(entry => entry.item))).toEqual([
+      ['a', 'd'],
+      ['b', 'e'],
+      ['c'],
+    ]);
+    // every item remembers its place in the list (the card number)
+    expect(columns[1]).toEqual([
+      { item: 'b', index: 1 },
+      { item: 'e', index: 4 },
+    ]);
+  });
+
+  it('keeps empty columns, and treats a count below one as one', () => {
+    expect(dealIntoColumns(['a'], 3).map(column => column.length)).toEqual([
+      1, 0, 0,
+    ]);
+    expect(dealIntoColumns(['a', 'b'], 0)).toHaveLength(1);
   });
 });
