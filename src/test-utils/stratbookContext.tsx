@@ -22,6 +22,7 @@ export function makeStratbookContext(
     isSaving: false,
     flush: vi.fn(async () => {}),
     setStratField: vi.fn(),
+    setStratActive: vi.fn(),
     setRowField: vi.fn(),
     setRowPlayer: vi.fn(),
     setPlayerColor: vi.fn(),

@@ -69,6 +69,7 @@ export function makeStrat(
     side: 'T',
     name: `Strat ${id}`,
     note: '',
+    isActive: true,
     sortOrder: id,
     updatedAt: new Date('2026-01-01T00:00:00Z'),
     rows: [],

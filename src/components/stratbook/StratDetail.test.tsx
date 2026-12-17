@@ -177,6 +177,76 @@ describe('StratDetail', () => {
   });
 });
 
+describe('StratDetail inactive strat', () => {
+  const parked = makeStrat({
+    id: 14,
+    mapId: 1,
+    side: 'T',
+    name: 'Echo',
+    isActive: false,
+  });
+  const withParked = makeStratbook({
+    maps: [map],
+    strats: [tFirst, tSecond, parked, ctOnly],
+  });
+
+  it('sets an active strat inactive from the strat options', async () => {
+    const context = setup(11);
+    expect(screen.queryByRole('status')).toBeNull();
+
+    const user = await openStratMenu();
+    await user.click(screen.getByRole('menuitem', { name: /Set inactive/ }));
+
+    await waitFor(() => {
+      expect(context.setStratActive).toHaveBeenCalledWith(11, false);
+    });
+  });
+
+  it('says that the strat is inactive and offers the way back', async () => {
+    const context = setup(14, { book: withParked });
+
+    expect(screen.getByRole('status')).toHaveTextContent(/Inactive/);
+    expect(screen.getByText(/Nuke · inactive/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Set active' }));
+
+    expect(context.setStratActive).toHaveBeenCalledWith(14, true);
+  });
+
+  it('offers "Set active" in the strat options too', async () => {
+    const context = setup(14, { book: withParked });
+
+    const user = await openStratMenu();
+    await user.click(screen.getByRole('menuitem', { name: /Set active/ }));
+
+    await waitFor(() => {
+      expect(context.setStratActive).toHaveBeenCalledWith(14, true);
+    });
+  });
+
+  it('skips inactive strats in previous/next', () => {
+    // active order: Alpha, Bravo, Charlie
+    setup(11, { book: withParked });
+
+    expect(screen.getByRole('link', { name: 'Next: Charlie' })).toHaveAttribute(
+      'href',
+      '/stratbook/nuke/12'
+    );
+  });
+
+  it('leads from an inactive strat back into the active ones', () => {
+    setup(14, { book: withParked });
+
+    expect(
+      screen.getByRole('link', { name: 'Previous: Charlie' })
+    ).toHaveAttribute('href', '/stratbook/nuke/12');
+    expect(screen.getByRole('link', { name: 'Next: Alpha' })).toHaveAttribute(
+      'href',
+      '/stratbook/nuke/10'
+    );
+  });
+});
+
 describe('StratDetail name', () => {
   it('is a heading you can type into directly', () => {
     const context = setup(11);

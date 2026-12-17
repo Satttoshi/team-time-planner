@@ -5,6 +5,7 @@ import {
   timestamp,
   jsonb,
   integer,
+  boolean,
 } from 'drizzle-orm/pg-core';
 
 // Marker colours are stored as keys; the values live in globals.css
@@ -79,6 +80,9 @@ export const strats = pgTable('strats', {
   side: text('side', { enum: STRAT_SIDES }).notNull(),
   name: text('name').notNull(),
   note: text('note').notNull().default(''),
+  // false = parked: kept with everything in it, but out of the map's numbered
+  // list (a strat the team no longer plays, or one that is not ready yet)
+  isActive: boolean('is_active').notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(1),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });

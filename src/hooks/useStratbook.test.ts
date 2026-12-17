@@ -17,6 +17,7 @@ const actions = vi.hoisted(() => ({
   reorderStratMaps: vi.fn(),
   createStrat: vi.fn(),
   updateStratField: vi.fn(),
+  setStratActive: vi.fn(),
   deleteStrat: vi.fn(),
   reorderStrats: vi.fn(),
   addStratRow: vi.fn(),
@@ -252,6 +253,21 @@ describe('useStratbook: field edits', () => {
       'strat:10:note',
       'strat:10:side',
     ]);
+  });
+
+  it('parks a strat at once and saves just that flag', async () => {
+    const hook = await setup();
+
+    act(() => hook.result.current.setStratActive(10, false));
+
+    expect(strat(hook)?.isActive).toBe(false);
+    expect(strat(hook, 11)?.isActive).toBe(true);
+    expect([...hook.result.current.pendingKeys]).toEqual(['strat:10:isActive']);
+
+    await tick(SAVE_DELAY_MS);
+
+    expect(actions.setStratActive).toHaveBeenCalledExactlyOnceWith(10, false);
+    expect(actions.updateStratField).not.toHaveBeenCalled();
   });
 
   it('flush() sends queued edits immediately', async () => {

@@ -156,6 +156,83 @@ describe('MapOverview', () => {
     expect(screen.getByText('0 strats')).toBeInTheDocument();
   });
 
+  describe('inactive strats', () => {
+    function bookWithInactive() {
+      const book = nukeBook();
+      return {
+        ...book,
+        strats: [
+          ...book.strats,
+          makeStrat({
+            id: 14,
+            mapId: 1,
+            side: 'T',
+            name: 'Old exec',
+            isActive: false,
+          }),
+        ],
+      };
+    }
+
+    it('keeps them out of the list and the counts, behind one quiet line', () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: bookWithInactive(),
+      });
+
+      expect(screen.queryByRole('link', { name: 'Old exec' })).toBeNull();
+      expect(screen.getByText(/^3 strats/)).toBeInTheDocument();
+      expect(screen.getByText('2 strats')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: '1 inactive T strat' })
+      ).toHaveAttribute('aria-expanded', 'false');
+      // the CT side has none, so it gets no such line
+      expect(screen.getAllByRole('button', { name: /inactive/ })).toHaveLength(
+        1
+      );
+    });
+
+    it('shows them without a number on demand, and hides them again', async () => {
+      renderWithStratbook(<MapOverview slug="nuke" />, {
+        book: bookWithInactive(),
+      });
+      const toggle = screen.getByRole('button', { name: '1 inactive T strat' });
+
+      await userEvent.click(toggle);
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('link', { name: 'Old exec' })).toHaveAttribute(
+        'href',
+        '/stratbook/nuke/14'
+      );
+      expect(card('Old exec').getByText('–')).toBeInTheDocument();
+      // the active cards keep their numbers
+      expect(card('Outside rush').getByText('2')).toBeInTheDocument();
+
+      await userEvent.click(toggle);
+
+      expect(screen.queryByRole('link', { name: 'Old exec' })).toBeNull();
+    });
+
+    it('says so when a side has only inactive strats', () => {
+      renderWithStratbook(<MapOverview slug="mirage" />, {
+        book: makeStratbook({
+          maps: [mirage],
+          strats: [
+            makeStrat({ id: 30, mapId: 2, side: 'T', isActive: false }),
+            makeStrat({ id: 31, mapId: 2, side: 'T', isActive: false }),
+          ],
+        }),
+      });
+
+      expect(
+        screen.getByText('No active strats on this side.')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: '2 inactive T strats' })
+      ).toBeInTheDocument();
+    });
+  });
+
   describe('strat card', () => {
     it('links to the strat and numbers cards per side', () => {
       renderWithStratbook(<MapOverview slug="nuke" />, { book: nukeBook() });

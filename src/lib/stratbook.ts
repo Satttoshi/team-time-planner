@@ -198,13 +198,19 @@ export function templateRows(roster: Player[]): NewStratRow[] {
     }));
 }
 
+/**
+ * The strats of one map and side that are in play: the numbered list. Pass
+ * `active: false` for the parked ones instead.
+ */
 export function stratsFor(
   book: Stratbook,
   mapId: number,
-  side: StratSide
+  side: StratSide,
+  active = true
 ): StratWithRows[] {
   return book.strats.filter(
-    strat => strat.mapId === mapId && strat.side === side
+    strat =>
+      strat.mapId === mapId && strat.side === side && strat.isActive === active
   );
 }
 

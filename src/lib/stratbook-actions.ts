@@ -281,6 +281,25 @@ export async function updateStratField(
   });
 }
 
+/**
+ * Parks a strat (inactive) or puts it back in play. One column per write,
+ * like `updateStratField`.
+ */
+export async function setStratActive(
+  stratId: number,
+  isActive: boolean
+): Promise<void> {
+  if (typeof isActive !== 'boolean') {
+    throw new Error('Invalid value');
+  }
+  await guarded('Failed to save the strat', async () => {
+    await db
+      .update(strats)
+      .set({ isActive, updatedAt: new Date() })
+      .where(eq(strats.id, stratId));
+  });
+}
+
 export async function deleteStrat(stratId: number): Promise<void> {
   await guarded('Failed to delete the strat', async () => {
     await db.delete(strats).where(eq(strats.id, stratId));

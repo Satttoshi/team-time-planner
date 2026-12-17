@@ -6,8 +6,10 @@ import { useRouter } from 'next/navigation';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { clsx } from 'clsx';
 import {
+  ArchiveIcon,
   ChevronLeftIcon,
   DotsHorizontalIcon,
+  ResetIcon,
   TrashIcon,
   UpdateIcon,
 } from '@radix-ui/react-icons';
@@ -113,7 +115,7 @@ function StratMenu({
   strat: StratWithRows;
   onDelete: () => void;
 }) {
-  const { setStratField } = useStratbookContext();
+  const { setStratField, setStratActive } = useStratbookContext();
   const otherSide = strat.side === 'T' ? 'CT' : 'T';
 
   return (
@@ -139,6 +141,20 @@ function StratMenu({
           >
             <UpdateIcon aria-hidden="true" /> Switch to {otherSide} side
           </DropdownMenu.Item>
+          <DropdownMenu.Item
+            className={menuItem}
+            onSelect={() => setStratActive(strat.id, !strat.isActive)}
+          >
+            {strat.isActive ? (
+              <>
+                <ArchiveIcon aria-hidden="true" /> Set inactive
+              </>
+            ) : (
+              <>
+                <ResetIcon aria-hidden="true" /> Set active
+              </>
+            )}
+          </DropdownMenu.Item>
           <DropdownMenu.Separator className="bg-border my-1.5 h-px" />
           <DropdownMenu.Item
             className={clsx(menuItem, 'text-status-unready')}
@@ -159,8 +175,15 @@ export function StratDetail({
   slug: string;
   stratId: number;
 }) {
-  const { book, topSide, setStratField, removeStrat, pendingKeys, flush } =
-    useStratbookContext();
+  const {
+    book,
+    topSide,
+    setStratField,
+    setStratActive,
+    removeStrat,
+    pendingKeys,
+    flush,
+  } = useStratbookContext();
   const router = useRouter();
   const [confirmDelete, setConfirmDelete] = useState(false);
   if (!book) return null;
@@ -191,8 +214,16 @@ export function StratDetail({
     ...stratsFor(book, map.id, topSide),
     ...stratsFor(book, map.id, topSide === 'T' ? 'CT' : 'T'),
   ];
+  // an inactive strat is not in that list: it sits between the last and the
+  // first, so Previous / Next lead back into the active ones
   const position = flat.findIndex(item => item.id === strat.id);
-  const previous = flat[(position - 1 + flat.length) % flat.length];
+  const others = flat.filter(item => item.id !== strat.id);
+  const previous =
+    flat[
+      position < 0
+        ? flat.length - 1
+        : (position - 1 + flat.length) % flat.length
+    ];
   const next = flat[(position + 1) % flat.length];
   const sameSide = stratsFor(book, map.id, strat.side);
   const sideIndex = sameSide.findIndex(item => item.id === strat.id);
@@ -204,7 +235,7 @@ export function StratDetail({
           <ChevronLeftIcon aria-hidden="true" /> Overview
         </Link>
         <div className="flex flex-wrap items-center gap-2">
-          {flat.length > 1 && (
+          {others.length > 0 && previous && next && (
             <>
               <Link
                 href={`${overviewHref}/${previous.id}`}
@@ -254,12 +285,32 @@ export function StratDetail({
         </div>
       )}
 
+      {!strat.isActive && (
+        <div
+          role="status"
+          className="border-border-elevated bg-surface-elevated flex flex-wrap items-center gap-2 rounded-lg border border-dashed p-3"
+        >
+          <p className="text-foreground-secondary min-w-0 flex-1 text-sm">
+            <strong className="text-foreground">Inactive.</strong> Kept with
+            everything in it, but out of the numbered list on the overview.
+          </p>
+          <button
+            type="button"
+            className={buttonClass.secondary}
+            onClick={() => setStratActive(strat.id, true)}
+          >
+            <ResetIcon aria-hidden="true" /> Set active
+          </button>
+        </div>
+      )}
+
       <div className="bg-surface border-border flex flex-col gap-4 rounded-lg border p-4 sm:p-6">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-3">
             <SideBadge side={strat.side} />
             <p className="text-foreground-secondary text-xs font-medium tracking-wide uppercase">
-              {map.name} · strat {sideIndex + 1}
+              {map.name} ·{' '}
+              {strat.isActive ? `strat ${sideIndex + 1}` : 'inactive'}
             </p>
             <TypeBadge type={getStratType(strat.rows)} />
           </div>
