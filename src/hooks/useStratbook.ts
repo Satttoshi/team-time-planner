@@ -17,6 +17,7 @@ import {
   reorderStratRows,
   reorderStrats,
   setPlayerColor as savePlayerColor,
+  setStratActive as saveStratActive,
   updateStratField,
   updateStratRowField,
 } from '@/lib/stratbook-actions';
@@ -246,6 +247,17 @@ export function useStratbook() {
       );
       queueSave(`strat:${stratId}:${field}`, () =>
         updateStratField(stratId, field, value)
+      );
+    },
+    [applyLocal, queueSave]
+  );
+
+  /** Parks a strat (inactive) or puts it back in play. */
+  const setStratActive = useCallback(
+    (stratId: number, isActive: boolean) => {
+      applyLocal(mapStrat(stratId, strat => ({ ...strat, isActive })));
+      queueSave(`strat:${stratId}:isActive`, () =>
+        saveStratActive(stratId, isActive)
       );
     },
     [applyLocal, queueSave]
@@ -516,6 +528,7 @@ export function useStratbook() {
     isSaving: busyCount > 0 || pendingKeys.size > 0,
     flush,
     setStratField,
+    setStratActive,
     setRowField,
     setRowPlayer,
     setPlayerColor,

@@ -29,6 +29,7 @@ import {
   reorderStratMaps,
   createStrat,
   updateStratField,
+  setStratActive,
   deleteStrat,
   reorderStrats,
   addStratRow,
@@ -69,6 +70,7 @@ function stratRecord(overrides: Partial<Strat>): Strat {
     side: strat.side,
     name: strat.name,
     note: strat.note,
+    isActive: strat.isActive,
     sortOrder: strat.sortOrder,
     updatedAt: strat.updatedAt,
   };
@@ -380,6 +382,30 @@ describe('createStrat', () => {
     });
     await expect(createStrat(3, 'T', 'Default')).rejects.toThrow(
       'Failed to create the strat'
+    );
+  });
+});
+
+describe('setStratActive', () => {
+  it.each([false, true])('writes only the active flag (%s)', async isActive => {
+    const calls = next(db.update);
+
+    await setStratActive(7, isActive);
+
+    expect(db.update).toHaveBeenCalledTimes(1);
+    expect(arg(calls, 'set')).toEqual({
+      isActive,
+      updatedAt: expect.any(Date),
+    });
+  });
+
+  it('reports a failed write with a stable message', async () => {
+    db.update.mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+
+    await expect(setStratActive(7, false)).rejects.toThrow(
+      'Failed to save the strat'
     );
   });
 });

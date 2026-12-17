@@ -249,6 +249,19 @@ describe('stratsFor', () => {
     expect(stratsFor(book, 1, 'T').map(strat => strat.id)).toEqual([1, 4]);
     expect(stratsFor(book, 3, 'T')).toEqual([]);
   });
+
+  it('leaves inactive strats out, and returns only those on request', () => {
+    const book = makeStratbook({
+      strats: [
+        makeStrat({ id: 1, mapId: 1, side: 'T' }),
+        makeStrat({ id: 2, mapId: 1, side: 'T', isActive: false }),
+        makeStrat({ id: 3, mapId: 1, side: 'CT', isActive: false }),
+      ],
+    });
+
+    expect(stratsFor(book, 1, 'T').map(strat => strat.id)).toEqual([1]);
+    expect(stratsFor(book, 1, 'T', false).map(strat => strat.id)).toEqual([2]);
+  });
 });
 
 describe('splitLinks', () => {

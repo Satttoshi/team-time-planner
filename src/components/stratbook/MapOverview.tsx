@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { clsx } from 'clsx';
 import {
   ChevronDownIcon,
+  ChevronRightIcon,
   ChevronUpIcon,
   DragHandleDots2Icon,
   ImageIcon,
@@ -74,7 +75,8 @@ export function StratCard({
   href,
 }: {
   strat: StratWithRows;
-  number: number;
+  /** Its place in the numbered list; null for an inactive strat. */
+  number: number | null;
   href: string;
 }) {
   const {
@@ -117,6 +119,7 @@ export function StratCard({
         'bg-surface border-border hover:border-primary focus-within:border-primary relative flex flex-col rounded-lg border transition-colors',
         compact ? 'gap-1.5 p-3' : 'gap-2.5 p-4',
         collapsed && 'py-2',
+        number === null && 'border-dashed opacity-70 hover:opacity-100',
         isDragging && 'border-primary z-20 cursor-grabbing opacity-90 shadow-xl'
       )}
     >
@@ -124,11 +127,13 @@ export function StratCard({
         <span
           aria-hidden="true"
           className={clsx(
-            'text-side-ink inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-sm font-semibold',
-            SIDE_BG[strat.side]
+            'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-sm font-semibold',
+            number === null
+              ? 'border-border-elevated text-foreground-muted border'
+              : clsx('text-side-ink', SIDE_BG[strat.side])
           )}
         >
-          {number}
+          {number ?? '–'}
         </span>
         <h4
           className={clsx(
@@ -533,9 +538,11 @@ const swallowClick = (event: MouseEvent) => event.preventDefault();
 function SortableStrats({
   map,
   list,
+  numbered = true,
 }: {
   map: StratMap;
   list: StratWithRows[];
+  numbered?: boolean;
 }) {
   const { sortStrats, density } = useStratbookContext();
   const [gridRef, width] = useElementWidth<HTMLDivElement>();
@@ -608,7 +615,7 @@ function SortableStrats({
                 <StratCard
                   key={strat.id}
                   strat={strat}
-                  number={index + 1}
+                  number={numbered ? index + 1 : null}
                   href={`/stratbook/${map.slug}/${strat.id}`}
                 />
               ))}
@@ -617,6 +624,44 @@ function SortableStrats({
         </div>
       </SortableContext>
     </DndContext>
+  );
+}
+
+/**
+ * The parked strats of one side: one quiet line below the numbered list that
+ * opens on demand, so they are out of the way but never lost.
+ */
+function InactiveStrats({
+  map,
+  side,
+  list,
+}: {
+  map: StratMap;
+  side: StratSide;
+  list: StratWithRows[];
+}) {
+  const [open, setOpen] = useState(false);
+  if (list.length === 0) return null;
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={`${list.length} inactive ${side} ${list.length === 1 ? 'strat' : 'strats'}`}
+        title="Strats that are kept but not played right now. Open one to set it active again."
+        onClick={() => setOpen(!open)}
+        className={clsx(buttonClass.ghost, 'self-start')}
+      >
+        {open ? (
+          <ChevronDownIcon aria-hidden="true" />
+        ) : (
+          <ChevronRightIcon aria-hidden="true" />
+        )}
+        {list.length} inactive
+      </button>
+      {open && <SortableStrats map={map} list={list} numbered={false} />}
+    </>
   );
 }
 
@@ -641,7 +686,8 @@ export function MapOverview({ slug }: { slug: string }) {
   if (!map) return <MapNotFound slug={slug} />;
 
   const order: StratSide[] = topSide === 'T' ? ['T', 'CT'] : ['CT', 'T'];
-  const total = book.strats.filter(strat => strat.mapId === map.id).length;
+  const mapStrats = book.strats.filter(strat => strat.mapId === map.id);
+  const total = mapStrats.filter(strat => strat.isActive).length;
 
   return (
     <main className="@container flex flex-col gap-5 p-4 sm:p-6">
@@ -659,15 +705,12 @@ export function MapOverview({ slug }: { slug: string }) {
         </div>
       </div>
 
-      <ViewOptions
-        stratIds={book.strats
-          .filter(strat => strat.mapId === map.id)
-          .map(strat => strat.id)}
-      />
+      <ViewOptions stratIds={mapStrats.map(strat => strat.id)} />
 
       <div className="grid grid-cols-1 gap-6 @min-[1700px]:grid-cols-2 @min-[1700px]:items-start">
         {order.map(side => {
           const list = stratsFor(book, map.id, side);
+          const inactive = stratsFor(book, map.id, side, false);
           return (
             <section key={side} className="flex min-w-0 flex-col gap-3">
               <div
@@ -686,10 +729,13 @@ export function MapOverview({ slug }: { slug: string }) {
               </div>
               {list.length === 0 && (
                 <p className="text-foreground-secondary">
-                  No strats for this side yet.
+                  {inactive.length === 0
+                    ? 'No strats for this side yet.'
+                    : 'No active strats on this side.'}
                 </p>
               )}
               <SortableStrats map={map} list={list} />
+              <InactiveStrats map={map} side={side} list={inactive} />
             </section>
           );
         })}
