@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import Link from 'next/link';
 import {
   getAllPlayerAvailabilityForDates,
   getPlayers,
@@ -65,16 +64,6 @@ export function PlannerClient() {
 
   return (
     <main className="min-h-screen">
-      {/* Above the planner, not below it: under the 700px card the link sat
-          behind the phone browser's bottom bar. */}
-      <nav className="mx-auto flex justify-end px-4 py-2 sm:w-[600px] sm:px-0">
-        <Link
-          href="/stratbook"
-          className="border-border-elevated text-foreground-secondary hover:bg-surface-elevated hover:text-foreground focus-visible:ring-ring rounded-full border px-4 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
-        >
-          Open the stratbook →
-        </Link>
-      </nav>
       <div className="container mx-auto h-[700px]">
         {playerAvailabilityMap ? (
           <SwiperContainer

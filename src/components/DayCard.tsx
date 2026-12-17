@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { AvailabilityGrid } from './AvailabilityGrid';
 import { NavigationButton } from './NavigationButton';
 import { BurgerMenu } from './BurgerMenu';
@@ -84,7 +85,7 @@ export function DayCard({
       </div>
 
       {/* Card Content */}
-      <div className="pb-8">
+      <div className="pb-6">
         <AvailabilityGrid
           date={dateString}
           playerAvailabilities={playerAvailabilities}
@@ -119,6 +120,18 @@ export function DayCard({
             </div>
           )}
         </div>
+
+        {/* The way to the stratbook is part of the card, right under the
+            day's summary: it is on screen wherever the card is, without
+            taking a row of its own above or below the planner. */}
+        <nav className="border-border mx-6 mt-6 flex justify-center border-t pt-4">
+          <Link
+            href="/stratbook"
+            className="text-foreground-secondary hover:bg-surface-elevated hover:text-foreground focus-visible:ring-ring rounded-full px-4 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          >
+            Open the stratbook →
+          </Link>
+        </nav>
       </div>
     </div>
   );

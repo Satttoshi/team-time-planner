@@ -79,4 +79,12 @@ describe('DayCard', () => {
       screen.getByRole('heading', { name: 'Possible Playday 19:00-22:00' })
     ).toBeInTheDocument();
   });
+
+  it('links to the stratbook from the card itself', () => {
+    renderDayCard([]);
+
+    expect(
+      screen.getByRole('link', { name: /Open the stratbook/ })
+    ).toHaveAttribute('href', '/stratbook');
+  });
 });
