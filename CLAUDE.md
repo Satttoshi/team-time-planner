@@ -31,6 +31,7 @@ Each rule has more detail in a file under `.claude/rules/`, loaded automatically
 - **Temporal API for date/time logic** (`temporal-polyfill`), not `Date`. Calendar dates are `Temporal.PlainDate` in code and `YYYY-MM-DD` strings in the database. The one accepted use of `Date` is `new Date()` for Drizzle `timestamp` columns such as `updatedAt`.
 - **Atomic hour updates.** Single-hour availability writes use `jsonb_set` (`updateAvailabilityStatus` in `src/lib/actions.ts`) so two players editing the same day never erase each other's hours. → `rules/update-pipeline.md`
 - **Server data never overwrites pending optimistic changes.** The pipeline `useGridState` → `useOptimisticUpdates` → `useUpdateQueue` → `usePolling` batches clicks and pauses polling during editing. → `rules/update-pipeline.md`
+- **Stay inside the free plans.** Neon Free gives 100 compute-hours (CU-h) and 5 GB of outgoing traffic a month, and suspends the project when either runs out. The compute sleeps after 5 minutes without a query, so nothing may query the database on a timer while nobody is looking: no cron jobs, keep-alives or bare `setInterval` fetches. Poll through `usePolling` (stops in hidden and idle tabs) and `readIfChanged` in `src/lib/db/versions.ts` (sends data only when it changed). → `rules/update-pipeline.md`
 - **Tests never touch a real database.** Mock `@/lib/db`; importing `src/lib/db/index.ts` unmocked throws without `DATABASE_URL`. → `rules/testing.md`
 
 ## Domain notes
@@ -38,7 +39,7 @@ Each rule has more detail in a file under `.claude/rules/`, loaded automatically
 - `availability.hours` is JSONB: `{ "19": "ready", "20": "uncertain" }`. Statuses: `ready | uncertain | unready | unknown`. Default slots are 19:00–23:00; earlier hours can be added with the grid's + button.
 - Players are managed in-app (`PlayerManagementSection`): each has a `role` (player/coach), a `sortOrder` (dnd-kit drag reordering) and `isActive`. Don't assume a fixed roster.
 - Play-day detection (`findPlayDayOpportunities` in `src/lib/dateUtils.ts`): a viable block needs the **same** 5+ players (ready or uncertain) for 2+ consecutive hours.
-- Availability is fetched on the client in the viewer's timezone; `src/app/page.tsx` only seeds players.
+- Availability is fetched on the client in the viewer's timezone; `src/app/page.tsx` is static and never touches the database. The first poll seeds the default roster into an empty database (`seedPlayersIfNeeded`) and never changes existing players.
 
 ## Stratbook (`/stratbook`)
 
@@ -46,7 +47,7 @@ Each rule has more detail in a file under `.claude/rules/`, loaded automatically
 - Data: `strat_maps` → `strats` (side `T`/`CT`, name, note) → `strat_rows` (kind `player`/`spawn`, who, position, job, colour key) and `strat_pictures` (base64, downsized on the client). Maps are managed in-app (gear button); don't assume a fixed map pool. Fixed-player rows link to the planner's `players` table (`strat_rows.player_id`); a linked row shows that player's current name and `players.color`, so a rename in the planner renames them in every strat. Rows without a link are free text (spawn slots, "A / B", stand-ins). The roster ("I am", suggestions, the rows of a new strat) is the planner's active players.
 - Server actions: `src/lib/stratbook-actions.ts`; pure helpers and types: `src/lib/stratbook.ts`.
 - **One field per write.** `updateStratField` / `updateStratRowField` change a single column, so two people editing different cells of the same strat never erase each other (the stratbook's counterpart of `jsonb_set`). Don't replace them with "save the whole strat".
-- **Polls never overwrite local changes.** `src/hooks/useStratbook.ts` applies edits optimistically, debounces text saves and bumps an epoch on every local change and finished save; a poll result from an older epoch is dropped. The provider sits in `src/app/stratbook/layout.tsx` so the book survives navigation.
+- **Polls never overwrite local changes.** `src/hooks/useStratbook.ts` applies edits optimistically, debounces text saves and bumps an epoch on every local change and finished save; a poll result from an older epoch is dropped. A local change also clears the known version, so the next poll loads the whole book. The provider sits in `src/app/stratbook/layout.tsx` so the book survives navigation.
 - **No edit mode.** The details page is always editable (`StratRows`, `StratDetail`): cells are inputs that look like text. Don't reintroduce an Edit button or a separate editor. Every row keeps its visible remove (×) button; a strat has at most `MAX_ROWS_PER_STRAT` (10) rows.
 - Strats are reordered by dragging cards on the overview (dnd-kit, `SortableStrats` in `MapOverview.tsx` → `sortStrats`); rows are reordered from the row's marker menu.
 - Overview view options are per device (`useLocalPref` in `StratbookProvider`, never the database): card size (`density` expanded/compact), pictures on the cards (click to enlarge, `PictureLightbox`), "only my job" (`rowsForMe`: my rows, else the spawn rows; needs "I am") and a fold button per card (`collapsedStrats`).

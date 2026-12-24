@@ -1,16 +1,25 @@
 'use client';
 
 import { useEffect, useRef, useCallback } from 'react';
+import { usePresence } from './usePresence';
 
 interface UsePollingOptions {
   interval?: number;
   enabled?: boolean;
 }
 
+/**
+ * Runs `callback` at once and then on every interval, but only while someone
+ * is looking at the page (`usePresence`). Every poll keeps the database
+ * compute awake, and Neon's free plan pays per awake hour: a forgotten tab
+ * must not poll. Coming back polls immediately.
+ */
 export function usePolling(
   callback: () => Promise<void> | void,
-  { interval = 3000, enabled = true }: UsePollingOptions = {}
+  { interval = 5000, enabled = true }: UsePollingOptions = {}
 ) {
+  const isPresent = usePresence();
+  const isPolling = enabled && isPresent;
   const savedCallback = useRef(callback);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -28,11 +37,11 @@ export function usePolling(
       }
     };
 
-    if (enabled) {
+    if (isPolling) {
       tick().catch(console.error); // Run immediately
       intervalRef.current = setInterval(tick, interval);
     }
-  }, [interval, enabled]);
+  }, [interval, isPolling]);
 
   const stopPolling = useCallback(() => {
     if (intervalRef.current) {
@@ -42,14 +51,14 @@ export function usePolling(
   }, []);
 
   useEffect(() => {
-    if (enabled) {
+    if (isPolling) {
       startPolling();
     } else {
       stopPolling();
     }
 
     return stopPolling;
-  }, [startPolling, stopPolling, enabled]);
+  }, [startPolling, stopPolling, isPolling]);
 
   return { startPolling, stopPolling };
 }

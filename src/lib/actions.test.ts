@@ -7,6 +7,7 @@ const db = vi.hoisted(() => ({
   insert: vi.fn(),
   update: vi.fn(),
   delete: vi.fn(),
+  execute: vi.fn(),
 }));
 
 vi.mock('@/lib/db', async () => {
@@ -24,6 +25,7 @@ import {
   seedPlayersIfNeeded,
   getPlayerAvailabilityForDate,
   getAllPlayerAvailabilityForDates,
+  pollPlayerAvailability,
   updatePlayerSortOrder,
   deleteDayData,
   updatePlayerDetails,
@@ -38,6 +40,7 @@ beforeEach(() => {
   db.insert.mockImplementation(() => chain([]));
   db.update.mockImplementation(() => chain([]));
   db.delete.mockImplementation(() => chain([]));
+  db.execute.mockResolvedValue({ rows: [{ version: 'v1' }] });
 });
 
 describe('getPlayers', () => {
@@ -176,13 +179,13 @@ describe('seedPlayersIfNeeded', () => {
     expect(db.update).not.toHaveBeenCalled();
   });
 
-  it('only updates roles when players already exist', async () => {
-    db.select.mockReturnValueOnce(chain([makePlayer()]));
+  it('writes nothing when players already exist, so roles set in the app stay', async () => {
+    db.select.mockReturnValueOnce(chain([{ id: 1 }]));
 
     await seedPlayersIfNeeded();
 
     expect(db.insert).not.toHaveBeenCalled();
-    expect(db.update).toHaveBeenCalledTimes(6);
+    expect(db.update).not.toHaveBeenCalled();
   });
 });
 
@@ -233,6 +236,36 @@ describe('getAllPlayerAvailabilityForDates', () => {
       { player: p1, availability: { '20': 'uncertain' } },
     ]);
     expect(result['2026-07-24']).toEqual([{ player: p1, availability: {} }]);
+  });
+});
+
+describe('pollPlayerAvailability', () => {
+  it('answers null after the version check alone when nothing changed', async () => {
+    await expect(
+      pollPlayerAvailability(['2026-07-23'], 'v1')
+    ).resolves.toBeNull();
+
+    expect(db.execute).toHaveBeenCalledTimes(1);
+    expect(db.select).not.toHaveBeenCalled();
+  });
+
+  it('brings the data and its version when something changed', async () => {
+    const player = makePlayer({ id: 1 });
+    db.select.mockReturnValueOnce(chain([player])); // players
+
+    await expect(pollPlayerAvailability(['2026-07-23'], 'v0')).resolves.toEqual(
+      {
+        version: 'v1',
+        data: { '2026-07-23': [{ player, availability: {} }] },
+      }
+    );
+    expect(db.insert).not.toHaveBeenCalled();
+  });
+
+  it('seeds an empty database on the first load', async () => {
+    await pollPlayerAvailability(['2026-07-23'], null);
+
+    expect(db.insert).toHaveBeenCalledTimes(6);
   });
 });
 
@@ -394,6 +427,11 @@ describe('database failures', () => {
     [
       'getAllPlayerAvailabilityForDates',
       () => getAllPlayerAvailabilityForDates(['2026-07-23']),
+      'Failed to fetch player availability for dates',
+    ],
+    [
+      'pollPlayerAvailability',
+      () => pollPlayerAvailability(['2026-07-23'], 'v0'),
       'Failed to fetch player availability for dates',
     ],
     [

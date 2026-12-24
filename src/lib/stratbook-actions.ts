@@ -14,6 +14,7 @@ import {
   type StratRowKind,
   type StratSide,
 } from './db';
+import { getStratbookVersion, readIfChanged, type Poll } from './db/versions';
 import {
   MAX_PICTURE_BASE64_LENGTH,
   MAX_PICTURES_PER_STRAT,
@@ -107,6 +108,15 @@ export async function getStratbook(): Promise<Stratbook> {
       })),
     };
   });
+}
+
+/** The stratbook's poll: the book, or null when it is still `knownVersion`. */
+export async function pollStratbook(
+  knownVersion: string | null
+): Promise<Poll<Stratbook>> {
+  return guarded('Failed to load the stratbook', () =>
+    readIfChanged(knownVersion, getStratbookVersion, getStratbook)
+  );
 }
 
 // ---------- maps ----------

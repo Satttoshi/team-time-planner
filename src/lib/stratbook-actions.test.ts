@@ -13,6 +13,7 @@ const db = vi.hoisted(() => ({
   insert: vi.fn(),
   update: vi.fn(),
   delete: vi.fn(),
+  execute: vi.fn(),
 }));
 
 vi.mock('@/lib/db', async () => {
@@ -23,6 +24,7 @@ vi.mock('@/lib/db', async () => {
 
 import {
   getStratbook,
+  pollStratbook,
   createStratMap,
   renameStratMap,
   deleteStratMap,
@@ -84,6 +86,7 @@ beforeEach(() => {
   db.insert.mockReset().mockImplementation(() => chain([]));
   db.update.mockReset().mockImplementation(() => chain([]));
   db.delete.mockReset().mockImplementation(() => chain([]));
+  db.execute.mockReset().mockResolvedValue({ rows: [{ version: 'v1' }] });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -172,6 +175,36 @@ describe('getStratbook', () => {
       'Failed to load the stratbook'
     );
     expect(console.error).toHaveBeenCalled();
+  });
+});
+
+describe('pollStratbook', () => {
+  it('answers null after the version check alone when nothing changed', async () => {
+    await expect(pollStratbook('v1')).resolves.toBeNull();
+
+    expect(db.execute).toHaveBeenCalledTimes(1);
+    expect(db.select).not.toHaveBeenCalled();
+  });
+
+  it.each([null, 'v0'])(
+    'brings the book and its version to a client that has %s',
+    async known => {
+      const map = makeStratMap({ id: 1 });
+      next(db.select, [map]);
+
+      await expect(pollStratbook(known)).resolves.toEqual({
+        version: 'v1',
+        data: { maps: [map], strats: [], players: [] },
+      });
+    }
+  );
+
+  it('wraps database errors', async () => {
+    db.execute.mockRejectedValue(new Error('boom'));
+
+    await expect(pollStratbook('v1')).rejects.toThrow(
+      'Failed to load the stratbook'
+    );
   });
 });
 

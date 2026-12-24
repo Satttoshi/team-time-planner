@@ -10,8 +10,8 @@ import {
   deleteStratMap,
   deleteStratPicture,
   deleteStratRow,
-  getStratbook,
   linkStratRow,
+  pollStratbook,
   renameStratMap,
   reorderStratMaps,
   reorderStratRows,
@@ -42,7 +42,7 @@ import { usePolling } from './usePolling';
 
 /** How long typing has to pause before the changed fields are sent. */
 export const SAVE_DELAY_MS = 500;
-export const POLL_INTERVAL_MS = 3000;
+export const POLL_INTERVAL_MS = 5000;
 
 type BookUpdater = (book: Stratbook) => Stratbook;
 
@@ -92,7 +92,8 @@ function sortByIds<T extends { id: number }>(list: T[], ids: number[]): T[] {
  * - the book is polled, but **a poll result never overwrites a local change
  *   that is unsaved or was saved after the poll started**. Every local change
  *   and every finished save bumps an epoch; a poll result from an older epoch
- *   is dropped and the next poll brings the merged state.
+ *   is dropped and the next poll brings the merged state;
+ * - a poll only downloads the book when it differs from the version on screen.
  */
 export function useStratbook() {
   const [book, setBook] = useState<Stratbook | null>(null);
@@ -104,6 +105,9 @@ export function useStratbook() {
   const [loadFailed, setLoadFailed] = useState(false);
 
   const bookRef = useRef<Stratbook | null>(null);
+  // Version of the server state in bookRef. null = none, or changed locally
+  // since: the next load then always brings the whole book.
+  const versionRef = useRef<string | null>(null);
   const epochRef = useRef(0);
   const busyRef = useRef(0);
   const queueRef = useRef(new Map<string, () => Promise<void>>());
@@ -111,6 +115,7 @@ export function useStratbook() {
 
   const applyLocal = useCallback((update: BookUpdater) => {
     epochRef.current++;
+    versionRef.current = null;
     if (bookRef.current) {
       bookRef.current = update(bookRef.current);
       setBook(bookRef.current);
@@ -119,15 +124,16 @@ export function useStratbook() {
 
   const load = useCallback(async () => {
     const epoch = epochRef.current;
-    let fresh: Stratbook;
+    let fresh: Awaited<ReturnType<typeof pollStratbook>>;
     try {
-      fresh = await getStratbook();
+      fresh = await pollStratbook(versionRef.current);
     } catch (error) {
       console.error('Failed to load the stratbook:', error);
       setLoadFailed(true);
       return;
     }
     setLoadFailed(false);
+    if (!fresh) return; // nothing new
     if (
       epoch !== epochRef.current ||
       busyRef.current > 0 ||
@@ -135,8 +141,9 @@ export function useStratbook() {
     ) {
       return; // stale: a local change happened while this was in flight
     }
-    bookRef.current = fresh;
-    setBook(fresh);
+    versionRef.current = fresh.version;
+    bookRef.current = fresh.data;
+    setBook(fresh.data);
   }, []);
 
   usePolling(load, { interval: POLL_INTERVAL_MS });

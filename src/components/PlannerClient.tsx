@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
-  getAllPlayerAvailabilityForDates,
   getPlayers,
+  pollPlayerAvailability,
   type PlayerAvailability,
 } from '@/lib/actions';
 import {
@@ -26,17 +26,26 @@ export function PlannerClient() {
     PlayerAvailability[]
   > | null>(null);
   const [isUserActive, setIsUserActive] = useState(false);
+  // version of the data on screen; polls only download newer data
+  const versionRef = useRef<string | null>(null);
 
   const loadAllData = useCallback(async () => {
     try {
       const dateStrings = dates.map(date => formatDateForStorage(date));
-      const newMap = await getAllPlayerAvailabilityForDates(dateStrings);
+      const fresh = await pollPlayerAvailability(
+        dateStrings,
+        versionRef.current
+      );
+      if (!fresh) return; // nothing new
 
-      setPlayerAvailabilityMap(newMap);
+      versionRef.current = fresh.version;
+      setPlayerAvailabilityMap(fresh.data);
     } catch (error) {
       console.error('Failed to load data:', error);
 
-      // Fallback: create empty availability for all players
+      // Fallback: create empty availability for all players. That is not what
+      // the server has, so the next successful poll must load everything.
+      versionRef.current = null;
       try {
         const players = await getPlayers(true); // Only active players for schedule grid
         const fallbackMap: Record<string, PlayerAvailability[]> = {};
