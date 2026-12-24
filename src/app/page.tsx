@@ -1,13 +1,8 @@
 import { PlannerClient } from '@/components/PlannerClient';
-import { seedPlayersIfNeeded } from '@/lib/actions';
 
-// Render per request: a statically prerendered page would seed only at build
-// time. Availability is loaded on the client (in the viewer's timezone) while
-// PlannerClient shows a spinner.
-export const dynamic = 'force-dynamic';
-
-export default async function Home() {
-  await seedPlayersIfNeeded();
-
+// Static on purpose: opening the page costs no function run and no database
+// access. PlannerClient loads everything on the client (in the viewer's
+// timezone) behind a spinner; its first load also seeds an empty database.
+export default function Home() {
   return <PlannerClient />;
 }

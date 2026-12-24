@@ -70,6 +70,7 @@ Built for [Vercel](https://vercel.com) + [Neon](https://neon.tech):
 
 - **Availability model** — one row per player per day; `availability.hours` is JSONB (`{ "19": "ready", "20": "uncertain" }`). Single-hour writes use `jsonb_set` so concurrent updates to different hours never clobber each other.
 - **Optimistic update pipeline** — `useGridState` → `useOptimisticUpdates` → `useUpdateQueue` → `usePolling`. Clicks are batched (~300ms), pending chips show a sync ring, and polling pauses during active editing (resumes ~2s after). Server data never overwrites pending optimistic changes.
+- **Free-plan budget** — the app is built to stay on Neon's and Vercel's free plans. Polling stops in hidden tabs and after 3 minutes without input, so the database can go to sleep, and a poll only downloads data when a version hash says something changed (`src/lib/db/versions.ts`).
 - **Dates & time** — all date/time logic uses the Temporal API (`temporal-polyfill`); dates are stored as `YYYY-MM-DD` strings. The `Date` API is considered deprecated in this codebase.
 - **Auth** — a cookie-based password gate in `src/proxy.ts` redirects everything except `/auth`, `/api`, and `/_next` to `/auth` unless the `auth-password` cookie matches `APP_PASSWORD`. `/api` routes (none currently) must validate the password themselves.
 - **Styling** — design tokens only (defined in `src/app/globals.css`): status colors, surfaces, text, and border tokens with light/dark support via next-themes. Raw Tailwind colors are not used.

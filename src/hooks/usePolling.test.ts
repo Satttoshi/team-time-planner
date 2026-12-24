@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { usePolling } from './usePolling';
+import { IDLE_AFTER_MS } from './usePresence';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -90,6 +91,35 @@ describe('usePolling', () => {
     await vi.advanceTimersByTimeAsync(3000);
 
     expect(second).toHaveBeenCalled();
+  });
+
+  it('stops polling an unattended tab and catches up on the next input', async () => {
+    const callback = vi.fn().mockResolvedValue(undefined);
+    renderHook(() => usePolling(callback, { interval: 3000 }));
+
+    await act(() => vi.advanceTimersByTimeAsync(IDLE_AFTER_MS));
+    const callsWhenIdle = callback.mock.calls.length;
+
+    // a forgotten tab: a whole day without a single poll
+    await act(() => vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000));
+    expect(callback).toHaveBeenCalledTimes(callsWhenIdle);
+
+    act(() => {
+      window.dispatchEvent(new Event('pointermove'));
+    });
+    expect(callback).toHaveBeenCalledTimes(callsWhenIdle + 1);
+  });
+
+  it('stays off after an input while it is disabled', async () => {
+    const callback = vi.fn().mockResolvedValue(undefined);
+    renderHook(() => usePolling(callback, { enabled: false }));
+
+    await act(() => vi.advanceTimersByTimeAsync(IDLE_AFTER_MS));
+    act(() => {
+      window.dispatchEvent(new Event('pointermove'));
+    });
+
+    expect(callback).not.toHaveBeenCalled();
   });
 
   it('cleans up the interval on unmount', async () => {

@@ -8,9 +8,10 @@ import {
   makeStratRow,
 } from '@/test-utils/factories';
 import { type Stratbook } from '@/lib/stratbook';
+import { type Poll } from '@/lib/db/versions';
 
 const actions = vi.hoisted(() => ({
-  getStratbook: vi.fn(),
+  pollStratbook: vi.fn(),
   createStratMap: vi.fn(),
   renameStratMap: vi.fn(),
   deleteStratMap: vi.fn(),
@@ -93,13 +94,20 @@ function makeBook(job = ''): Stratbook {
   });
 }
 
+/** A poll that brings `book`, as a new version unless one is given. */
+let versions = 0;
+const fresh = (book: Stratbook, version = `v${++versions}`) => ({
+  version,
+  data: book,
+});
+
 const tick = (ms = 0) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
 
 async function setup(book: Stratbook = makeBook()) {
-  actions.getStratbook.mockResolvedValue(book);
+  actions.pollStratbook.mockResolvedValue(fresh(book));
   const hook = renderHook(() => useStratbook());
   await tick();
   return hook;
@@ -151,24 +159,24 @@ describe('moveInList', () => {
 
 describe('useStratbook: loading and polling', () => {
   it('starts without a book, loads it and keeps polling', async () => {
-    actions.getStratbook.mockResolvedValue(makeBook());
+    actions.pollStratbook.mockResolvedValue(fresh(makeBook()));
     const hook = renderHook(() => useStratbook());
     expect(hook.result.current.book).toBeNull();
 
     await tick();
     expect(stratIds(hook)).toEqual([10, 12, 11, 20]);
-    expect(actions.getStratbook).toHaveBeenCalledTimes(1);
+    expect(actions.pollStratbook).toHaveBeenCalledTimes(1);
 
-    actions.getStratbook.mockResolvedValue(makeBook('from a teammate'));
+    actions.pollStratbook.mockResolvedValue(fresh(makeBook('from a teammate')));
     await tick(POLL_INTERVAL_MS);
-    expect(actions.getStratbook).toHaveBeenCalledTimes(2);
+    expect(actions.pollStratbook).toHaveBeenCalledTimes(2);
     expect(jobOf(hook)).toBe('from a teammate');
   });
 
   it('flags a failed load, keeps the last book and recovers', async () => {
     const hook = await setup();
 
-    actions.getStratbook.mockRejectedValueOnce(new Error('offline'));
+    actions.pollStratbook.mockRejectedValueOnce(new Error('offline'));
     await tick(POLL_INTERVAL_MS);
     expect(hook.result.current.loadFailed).toBe(true);
     expect(stratIds(hook)).toEqual([10, 12, 11, 20]);
@@ -178,12 +186,60 @@ describe('useStratbook: loading and polling', () => {
   });
 
   it('stays without a book when the very first load fails', async () => {
-    actions.getStratbook.mockRejectedValue(new Error('offline'));
+    actions.pollStratbook.mockRejectedValue(new Error('offline'));
     const hook = renderHook(() => useStratbook());
     await tick();
 
     expect(hook.result.current.book).toBeNull();
     expect(hook.result.current.loadFailed).toBe(true);
+  });
+});
+
+describe('useStratbook: only downloading news', () => {
+  const lastKnownVersion = () => actions.pollStratbook.mock.lastCall?.[0];
+
+  it('asks with the version on screen and keeps the book when nothing changed', async () => {
+    actions.pollStratbook.mockResolvedValue(fresh(makeBook('saved'), 'v-a'));
+    const hook = renderHook(() => useStratbook());
+    expect(lastKnownVersion()).toBeNull();
+    await tick();
+    const before = hook.result.current.book;
+
+    actions.pollStratbook.mockResolvedValue(null);
+    await tick(POLL_INTERVAL_MS);
+
+    expect(lastKnownVersion()).toBe('v-a');
+    expect(hook.result.current.book).toBe(before);
+  });
+
+  it('asks for the whole book after a local change, so a failed save is undone', async () => {
+    const hook = await setup(makeBook('saved'));
+    // like the server: no news for a version it still has
+    actions.pollStratbook.mockImplementation(async (known: string | null) =>
+      known === null ? fresh(makeBook('saved')) : null
+    );
+    actions.updateStratRowField.mockRejectedValueOnce(new Error('boom'));
+
+    act(() => hook.result.current.setRowField(100, 'job', 'lost'));
+    await tick(SAVE_DELAY_MS);
+
+    expect(jobOf(hook)).toBe('saved');
+  });
+
+  it('does not count a dropped poll as seen', async () => {
+    const hook = await setup();
+    const poll = deferred<Poll<Stratbook>>();
+    actions.pollStratbook.mockReturnValueOnce(poll.promise);
+    await tick(POLL_INTERVAL_MS); // poll is now in flight
+
+    act(() => hook.result.current.setRowField(100, 'job', 'mine'));
+    await act(async () => {
+      poll.resolve(fresh(makeBook('dropped'), 'v-dropped'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await tick(SAVE_DELAY_MS);
+
+    expect(lastKnownVersion()).toBeNull();
   });
 });
 
@@ -197,8 +253,8 @@ describe('useStratbook: field edits', () => {
     expect(hook.result.current.isSaving).toBe(true);
     expect(actions.updateStratRowField).not.toHaveBeenCalled();
 
-    actions.getStratbook.mockResolvedValue(makeBook('smoke'));
-    const loadsBefore = actions.getStratbook.mock.calls.length;
+    actions.pollStratbook.mockResolvedValue(fresh(makeBook('smoke')));
+    const loadsBefore = actions.pollStratbook.mock.calls.length;
     await tick(SAVE_DELAY_MS);
 
     expect(actions.updateStratRowField).toHaveBeenCalledExactlyOnceWith(
@@ -209,7 +265,7 @@ describe('useStratbook: field edits', () => {
     expect(hook.result.current.pendingKeys.size).toBe(0);
     expect(hook.result.current.isSaving).toBe(false);
     // the save is followed by a reload that brings in everyone's changes
-    expect(actions.getStratbook.mock.calls.length).toBe(loadsBefore + 1);
+    expect(actions.pollStratbook.mock.calls.length).toBe(loadsBefore + 1);
     expect(jobOf(hook)).toBe('smoke');
   });
 
@@ -290,13 +346,13 @@ describe('useStratbook: field edits', () => {
 
   it('flush() with nothing queued does not touch the server', async () => {
     const hook = await setup();
-    const loads = actions.getStratbook.mock.calls.length;
+    const loads = actions.pollStratbook.mock.calls.length;
 
     await act(async () => {
       await hook.result.current.flush();
     });
 
-    expect(actions.getStratbook.mock.calls.length).toBe(loads);
+    expect(actions.pollStratbook.mock.calls.length).toBe(loads);
   });
 
   it('saves pending edits when the tab is hidden', async () => {
@@ -347,13 +403,13 @@ describe('useStratbook: field edits', () => {
 describe('useStratbook: server data never overwrites local changes', () => {
   it('drops a poll that was started before a local edit', async () => {
     const hook = await setup();
-    const poll = deferred<Stratbook>();
-    actions.getStratbook.mockReturnValueOnce(poll.promise);
+    const poll = deferred<Poll<Stratbook>>();
+    actions.pollStratbook.mockReturnValueOnce(poll.promise);
     await tick(POLL_INTERVAL_MS); // poll is now in flight
 
     act(() => hook.result.current.setRowField(100, 'job', 'mine'));
     await act(async () => {
-      poll.resolve(makeBook('stale'));
+      poll.resolve(fresh(makeBook('stale')));
       await vi.advanceTimersByTimeAsync(0);
     });
 
@@ -362,7 +418,7 @@ describe('useStratbook: server data never overwrites local changes', () => {
 
   it('drops a poll that arrives while an edit is still queued', async () => {
     const hook = await setup();
-    actions.getStratbook.mockResolvedValue(makeBook('stale'));
+    actions.pollStratbook.mockResolvedValue(fresh(makeBook('stale')));
 
     // edit just before the poll fires: the save timer has not run yet
     await tick(POLL_INTERVAL_MS - 100);
@@ -377,7 +433,7 @@ describe('useStratbook: server data never overwrites local changes', () => {
     const hook = await setup();
     const save = deferred<void>();
     actions.updateStratRowField.mockReturnValueOnce(save.promise);
-    actions.getStratbook.mockResolvedValue(makeBook('stale'));
+    actions.pollStratbook.mockResolvedValue(fresh(makeBook('stale')));
 
     act(() => hook.result.current.setRowField(100, 'job', 'mine'));
     await tick(SAVE_DELAY_MS); // save in flight
@@ -390,17 +446,17 @@ describe('useStratbook: server data never overwrites local changes', () => {
   it('drops a poll that started during a save and resolves after it', async () => {
     const hook = await setup();
     const save = deferred<void>();
-    const poll = deferred<Stratbook>();
+    const poll = deferred<Poll<Stratbook>>();
     actions.updateStratRowField.mockReturnValueOnce(save.promise);
 
     act(() => hook.result.current.setRowField(100, 'job', 'mine'));
     await tick(SAVE_DELAY_MS); // save in flight
 
-    actions.getStratbook.mockReturnValueOnce(poll.promise);
+    actions.pollStratbook.mockReturnValueOnce(poll.promise);
     await tick(POLL_INTERVAL_MS - SAVE_DELAY_MS); // poll in flight too
 
     // the save lands; the reload after it reads the saved value
-    actions.getStratbook.mockResolvedValue(makeBook('mine'));
+    actions.pollStratbook.mockResolvedValue(fresh(makeBook('mine')));
     await act(async () => {
       save.resolve();
       await vi.advanceTimersByTimeAsync(0);
@@ -409,7 +465,7 @@ describe('useStratbook: server data never overwrites local changes', () => {
 
     // the older poll read the row before the write: it must not win
     await act(async () => {
-      poll.resolve(makeBook('stale'));
+      poll.resolve(fresh(makeBook('stale')));
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(jobOf(hook)).toBe('mine');

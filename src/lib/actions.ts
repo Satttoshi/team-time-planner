@@ -10,6 +10,11 @@ import {
 } from './db';
 import { eq, and, inArray } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
+import {
+  getAvailabilityVersion,
+  readIfChanged,
+  type Poll,
+} from './db/versions';
 
 export async function getPlayers(
   activeOnly: boolean = false
@@ -146,9 +151,13 @@ export async function updateBulkAvailabilityStatus(
   }
 }
 
+/** Fills an empty database with the default roster; otherwise changes nothing. */
 export async function seedPlayersIfNeeded(): Promise<void> {
   try {
-    const existingPlayers = await db.select().from(players);
+    const existingPlayers = await db
+      .select({ id: players.id })
+      .from(players)
+      .limit(1);
 
     if (existingPlayers.length === 0) {
       const playerData = [
@@ -165,27 +174,6 @@ export async function seedPlayersIfNeeded(): Promise<void> {
       }
 
       console.log('Seeded database with default players');
-    } else {
-      // Update existing players with correct roles only (preserve user-defined sort orders)
-      const playerUpdates = [
-        { name: 'Mirco', role: 'player' as const },
-        { name: 'Toby', role: 'player' as const },
-        { name: 'Tom', role: 'player' as const },
-        { name: 'Denis', role: 'player' as const },
-        { name: 'Josh', role: 'player' as const },
-        { name: 'Jannis', role: 'coach' as const },
-      ];
-
-      for (const update of playerUpdates) {
-        await db
-          .update(players)
-          .set({ role: update.role })
-          .where(eq(players.name, update.name));
-      }
-
-      console.log(
-        'Updated existing players with roles (preserved sort orders)'
-      );
     }
   } catch (error) {
     console.error('Error seeding players:', error);
@@ -254,6 +242,28 @@ export async function getAllPlayerAvailabilityForDates(
     return result;
   } catch (error) {
     console.error('Error fetching player availability for dates:', error);
+    throw new Error('Failed to fetch player availability for dates');
+  }
+}
+
+/**
+ * The planner's poll: everything for `dates`, or null when nothing changed
+ * since `knownVersion`. The first load (no known version) also seeds an empty
+ * database, so the page itself needs no database access.
+ */
+export async function pollPlayerAvailability(
+  dates: string[],
+  knownVersion: string | null
+): Promise<Poll<Record<string, PlayerAvailability[]>>> {
+  try {
+    if (knownVersion === null) await seedPlayersIfNeeded();
+    return await readIfChanged(
+      knownVersion,
+      () => getAvailabilityVersion(dates),
+      () => getAllPlayerAvailabilityForDates(dates)
+    );
+  } catch (error) {
+    console.error('Error polling player availability:', error);
     throw new Error('Failed to fetch player availability for dates');
   }
 }
